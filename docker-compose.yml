@@ -15,15 +15,13 @@ services:
       - FRAGPIPE_ENABLE_DOCKER_EXEC=0 # Switch to "1" when fgcz/fragpipe-headless:25.0 is built on host
       - FRAGPIPE_DOCKER_IMAGE=fgcz/fragpipe-headless:25.0
       - FRAGPIPE_CONTAINER_BIN=/fragpipe_bin/current/bin/fragpipe
-      - FRAGPIPE_DATA_MOUNT=/data
-      - FRAGPIPE_DB_MOUNT=/databases
+      - FRAGPIPE_HOST_JOBS_DIR=${PWD}/jobs_workspace
+      - FRAGPIPE_HOST_DB_WORKSPACE=${PWD}/databases_workspace
+      - FRAGPIPE_DATA_MOUNT=${PWD}/sample_data
+      - FRAGPIPE_DB_MOUNT=
       - FRAGPIPE_DB_WORKSPACE=/app/databases_workspace
     volumes:
       - ./jobs_workspace:/app/jobs_workspace
       - ./databases_workspace:/app/databases_workspace
-      # Uncomment on FGCZ Linux host to allow launching headless FragPipe v25.0 worker containers:
+      # Uncomment on Mac or FGCZ Linux host to allow launching real headless FragPipe v25.0 worker containers:
       # - /var/run/docker.sock:/var/run/docker.sock
-      # - /storage/bfabric:/data:ro
-      # - /storage/fasta_databases:/databases:ro
-      # Optional: only needed if using external DIA-NN instead of bundled FragDIA:
-      # - /opt/fgcz/diann:/opt/diann:ro

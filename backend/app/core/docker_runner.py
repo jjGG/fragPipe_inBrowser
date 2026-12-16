@@ -44,6 +44,11 @@ DEFAULT_JOBS_ROOT = Path(
         str(Path(__file__).resolve().parent.parent.parent / "jobs_workspace"),
     )
 )
+# Optional host-path overrides when fragpipe-web itself runs inside Docker Compose
+# and spawns sibling worker containers via /var/run/docker.sock:
+HOST_JOBS_ROOT = os.environ.get("FRAGPIPE_HOST_JOBS_DIR", "").strip()
+HOST_DB_WORKSPACE = os.environ.get("FRAGPIPE_HOST_DB_WORKSPACE", "").strip()
+
 DEFAULT_DOCKER_IMAGE = os.environ.get("FRAGPIPE_DOCKER_IMAGE", "fgcz/fragpipe-headless:25.0")
 DEFAULT_FRAGPIPE_BIN_IN_CONTAINER = os.environ.get(
     "FRAGPIPE_CONTAINER_BIN",
@@ -51,10 +56,10 @@ DEFAULT_FRAGPIPE_BIN_IN_CONTAINER = os.environ.get(
 )
 # Note: FragPipe v25.0 bundles MSFragger 4.5, IonQuant 1.17.3, diaTracer 3.1.5, FragDIA, FragCast & FragNovo
 # directly inside FragPipe-25.0-linux.zip and ignores --config-tools-folder (Fragpipe.java:166).
-# External DIA-NN (optional) can be mounted at /opt/diann and set via diann.executable-path.
-DEFAULT_TOOLS_FOLDER = os.environ.get("FRAGPIPE_TOOLS_FOLDER", "/opt/diann")
-DEFAULT_DATA_MOUNT = os.environ.get("FRAGPIPE_DATA_MOUNT", "/data")
-DEFAULT_DB_MOUNT = os.environ.get("FRAGPIPE_DB_MOUNT", "/databases")
+# Optional external DIA-NN can be mounted via FRAGPIPE_TOOLS_FOLDER (e.g. /opt/diann).
+DEFAULT_TOOLS_FOLDER = os.environ.get("FRAGPIPE_TOOLS_FOLDER", "").strip()
+DEFAULT_DATA_MOUNT = os.environ.get("FRAGPIPE_DATA_MOUNT", "/data").strip()
+DEFAULT_DB_MOUNT = os.environ.get("FRAGPIPE_DB_MOUNT", "/databases").strip()
 
 
 class JobSubmissionRequest(BaseModel):
@@ -132,15 +137,22 @@ def build_cli_commands(
         headless_parts.append("--dry-run")
     headless_cli = " ".join(shlex.quote(p) for p in headless_parts)
 
+    host_job_dir = f"{HOST_JOBS_ROOT}/{job_dir.name}" if HOST_JOBS_ROOT else str(job_dir)
+    host_db_ws = HOST_DB_WORKSPACE if HOST_DB_WORKSPACE else str(DEFAULT_DB_WORKSPACE)
+
     docker_lines = [
         "docker run --rm --platform linux/amd64",
-        f"-v {shlex.quote(str(job_dir))}:/job",
-        f"-v {shlex.quote(DEFAULT_DATA_MOUNT)}:/data:ro",
-        f"-v {shlex.quote(DEFAULT_DB_MOUNT)}:/databases:ro",
-        f"-v {shlex.quote(str(DEFAULT_DB_WORKSPACE))}:{shlex.quote(str(DEFAULT_DB_WORKSPACE))}:ro",
+        f"-v {shlex.quote(host_job_dir)}:/job",
     ]
+    if DEFAULT_DATA_MOUNT:
+        docker_lines.append(f"-v {shlex.quote(DEFAULT_DATA_MOUNT)}:/data:ro")
+    if DEFAULT_DB_MOUNT:
+        docker_lines.append(f"-v {shlex.quote(DEFAULT_DB_MOUNT)}:/databases:ro")
+    docker_lines.append(
+        f"-v {shlex.quote(host_db_ws)}:{shlex.quote(str(DEFAULT_DB_WORKSPACE))}:ro"
+    )
     if DEFAULT_TOOLS_FOLDER:
-        docker_lines.append(f"-v {shlex.quote(DEFAULT_TOOLS_FOLDER)}:{shlex.quote(DEFAULT_TOOLS_FOLDER)}:ro")
+        docker_lines.append(f"-v {shlex.quote(DEFAULT_TOOLS_FOLDER)}:/opt/diann:ro")
     docker_lines.append(shlex.quote(docker_image))
     docker_lines.append(headless_cli)
     docker_cli = " \\\n  ".join(docker_lines)
@@ -452,6 +464,9 @@ class JobManager:
     async def _execute_docker(
         self, job_id: str, req: JobSubmissionRequest, job_dir: Path
     ) -> None:
+        host_job_dir = f"{HOST_JOBS_ROOT}/{job_dir.name}" if HOST_JOBS_ROOT else str(job_dir)
+        host_db_ws = HOST_DB_WORKSPACE if HOST_DB_WORKSPACE else str(DEFAULT_DB_WORKSPACE)
+
         cmd = [
             "docker",
             "run",
@@ -459,16 +474,15 @@ class JobManager:
             "--platform",
             "linux/amd64",
             "-v",
-            f"{job_dir}:/job",
-            "-v",
-            f"{DEFAULT_DATA_MOUNT}:/data:ro",
-            "-v",
-            f"{DEFAULT_DB_MOUNT}:/databases:ro",
-            "-v",
-            f"{DEFAULT_DB_WORKSPACE}:{DEFAULT_DB_WORKSPACE}:ro",
+            f"{host_job_dir}:/job",
         ]
+        if DEFAULT_DATA_MOUNT:
+            cmd.extend(["-v", f"{DEFAULT_DATA_MOUNT}:/data:ro"])
+        if DEFAULT_DB_MOUNT:
+            cmd.extend(["-v", f"{DEFAULT_DB_MOUNT}:/databases:ro"])
+        cmd.extend(["-v", f"{host_db_ws}:{DEFAULT_DB_WORKSPACE}:ro"])
         if DEFAULT_TOOLS_FOLDER:
-            cmd.extend(["-v", f"{DEFAULT_TOOLS_FOLDER}:{DEFAULT_TOOLS_FOLDER}:ro"])
+            cmd.extend(["-v", f"{DEFAULT_TOOLS_FOLDER}:/opt/diann:ro"])
         cmd.extend(
             [
                 DEFAULT_DOCKER_IMAGE,
