@@ -202,6 +202,7 @@ def detect_runtime_info() -> dict[str, Any]:
     local_fp = os.environ.get("FRAGPIPE_LOCAL_BIN") or shutil.which("fragpipe")
     return {
         "fragpipe_target_version": "25.0",
+        "docker_exec_enabled": os.environ.get("FRAGPIPE_ENABLE_DOCKER_EXEC") == "1",
         "docker_cli_found": docker_bin is not None,
         "docker_bin_path": docker_bin or "not found in PATH",
         "docker_image": DEFAULT_DOCKER_IMAGE,

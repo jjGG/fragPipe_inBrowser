@@ -177,8 +177,8 @@ export const App: React.FC = () => {
   const [tmtAnnotations, setTmtAnnotations] = useState<TmtExperimentAnnotation[]>([]);
 
   // Execution & Run Tab State
-  const [threads, setThreads] = useState<number>(16);
-  const [ramGb, setRamGb] = useState<number>(32);
+  const [threads, setThreads] = useState<number>(8);
+  const [ramGb, setRamGb] = useState<number>(16);
   const [jobName, setJobName] = useState<string>('FGCZ_p32410_Analysis');
   const [dryRun, setDryRun] = useState<boolean>(false);
   const [resume, setResume] = useState<boolean>(false);
@@ -289,6 +289,9 @@ export const App: React.FC = () => {
 
         setSchema(schemaRes);
         setRuntime(runtimeRes);
+        if (runtimeRes.docker_exec_enabled && runtimeRes.docker_cli_found) {
+          setExecutionMode('docker');
+        }
         setWorkflows(wfList);
         setBfabricSession(sess);
         setContainers(contList);
