@@ -19,7 +19,7 @@ ARG FRAGPIPE_ZIP_URL=""
 RUN apt-get -y update --fix-missing \
     && apt-get -y install --no-install-recommends \
        ca-certificates software-properties-common \
-       git tar unzip wget openjdk-17-jdk \
+       git tar unzip wget openjdk-17-jdk libgomp1 \
     && add-apt-repository ppa:dotnet/backports \
     && apt-get -y update \
     && apt-get -y install --no-install-recommends \
