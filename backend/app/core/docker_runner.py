@@ -145,7 +145,13 @@ def build_cli_commands(
         f"-v {shlex.quote(host_job_dir)}:/job",
     ]
     if DEFAULT_DATA_MOUNT:
-        docker_lines.append(f"-v {shlex.quote(DEFAULT_DATA_MOUNT)}:/data:ro")
+        # Note: MSFragger writes temporary .pepXML and .pin files next to input LC-MS files
+        # before moving them to /job/output, so data mounts must be writable (rw).
+        docker_lines.append(f"-v {shlex.quote(DEFAULT_DATA_MOUNT)}:/data")
+        if DEFAULT_DATA_MOUNT != "/data":
+            docker_lines.append(
+                f"-v {shlex.quote(DEFAULT_DATA_MOUNT)}:{shlex.quote(DEFAULT_DATA_MOUNT)}"
+            )
     if DEFAULT_DB_MOUNT:
         docker_lines.append(f"-v {shlex.quote(DEFAULT_DB_MOUNT)}:/databases:ro")
     docker_lines.append(
@@ -477,7 +483,9 @@ class JobManager:
             f"{host_job_dir}:/job",
         ]
         if DEFAULT_DATA_MOUNT:
-            cmd.extend(["-v", f"{DEFAULT_DATA_MOUNT}:/data:ro"])
+            cmd.extend(["-v", f"{DEFAULT_DATA_MOUNT}:/data"])
+            if DEFAULT_DATA_MOUNT != "/data":
+                cmd.extend(["-v", f"{DEFAULT_DATA_MOUNT}:{DEFAULT_DATA_MOUNT}"])
         if DEFAULT_DB_MOUNT:
             cmd.extend(["-v", f"{DEFAULT_DB_MOUNT}:/databases:ro"])
         cmd.extend(["-v", f"{host_db_ws}:{DEFAULT_DB_WORKSPACE}:ro"])

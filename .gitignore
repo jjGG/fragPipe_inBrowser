@@ -7,6 +7,7 @@ backend/jobs_workspace/
 jobs_workspace/
 backend/databases_workspace/
 databases_workspace/
+sample_data/
 
 # Node / Frontend
 frontend/node_modules/

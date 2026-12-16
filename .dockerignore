@@ -10,4 +10,5 @@ jobs_workspace
 backend/jobs_workspace
 databases_workspace
 backend/databases_workspace
+sample_data
 .DS_Store

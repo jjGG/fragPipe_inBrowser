@@ -172,6 +172,20 @@ def validate_inputs(
             )
         )
 
+    if (
+        str(params.get("run-validation-tab", "true")) != "false"
+        and str(params.get("msbooster.run-msbooster", "false")) == "true"
+        and str(params.get("msbooster.model", "FragCast")) == "Koina"
+        and not str(params.get("msbooster.koina-url", "")).strip()
+    ):
+        issues.append(
+            ValidationIssue(
+                severity="error",
+                target="msbooster.koina-url",
+                message="Koina server URL is required when MSBooster model is Koina (e.g. https://koina.wilhelmlab.org:443/v2/models/).",
+            )
+        )
+
     has_dia_input = False
     for r in manifest_rows:
         p = r.path.strip()

@@ -1107,17 +1107,32 @@ export const ValidationTabView: React.FC<{
         }
       >
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <FieldSelect
-            label="Prediction Backend"
-            propKey="msbooster.model"
-            value={boosterModel}
-            options={[
-              { label: 'FragCast (Bundled Local Rust Engine)', value: 'FragCast' },
-              { label: 'Custom Fine-Tuned FragCast Model', value: 'Custom' },
-              { label: 'Koina Remote Server (Prosit / Chronologer / IM2Deep)', value: 'Koina' },
-            ]}
-            onChange={(v) => onParamChange('msbooster.model', v)}
-          />
+          <div className="space-y-1">
+            <FieldSelect
+              label="Prediction Backend"
+              propKey="msbooster.model"
+              value={boosterModel}
+              options={[
+                { label: 'FragCast (Bundled Local Rust Engine)', value: 'FragCast' },
+                { label: 'Custom Fine-Tuned FragCast Model', value: 'Custom' },
+                { label: 'Koina Remote Server (Prosit / Chronologer / IM2Deep)', value: 'Koina' },
+              ]}
+              onChange={(v) => {
+                if (v === 'Koina' && !(params['msbooster.koina-url'] || '').trim()) {
+                  onBatchParamsChange({
+                    'msbooster.model': v,
+                    'msbooster.koina-url': 'https://koina.wilhelmlab.org:443/v2/models/',
+                  });
+                } else {
+                  onParamChange('msbooster.model', v);
+                }
+              }}
+            />
+            <p className="text-[10px] text-slate-500">
+              Apple Silicon Mac (Rosetta): <code>FragCast</code> uses AVX instructions — switch to{' '}
+              <code>Koina</code> or uncheck <em>Enable MSBooster</em> on M-series Macs.
+            </p>
+          </div>
           {boosterModel === 'Custom' && (
             <div className="md:col-span-2">
               <FieldInput
