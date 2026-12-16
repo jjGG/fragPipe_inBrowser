@@ -153,9 +153,10 @@ def build_cli_commands(
                 f"-v {shlex.quote(DEFAULT_DATA_MOUNT)}:{shlex.quote(DEFAULT_DATA_MOUNT)}"
             )
     if DEFAULT_DB_MOUNT:
-        docker_lines.append(f"-v {shlex.quote(DEFAULT_DB_MOUNT)}:/databases:ro")
+        # Note: MSFragger writes cached *.pepindex files alongside the FASTA database.
+        docker_lines.append(f"-v {shlex.quote(DEFAULT_DB_MOUNT)}:/databases")
     docker_lines.append(
-        f"-v {shlex.quote(host_db_ws)}:{shlex.quote(str(DEFAULT_DB_WORKSPACE))}:ro"
+        f"-v {shlex.quote(host_db_ws)}:{shlex.quote(str(DEFAULT_DB_WORKSPACE))}"
     )
     if DEFAULT_TOOLS_FOLDER:
         docker_lines.append(f"-v {shlex.quote(DEFAULT_TOOLS_FOLDER)}:/opt/diann:ro")
@@ -488,8 +489,8 @@ class JobManager:
             if DEFAULT_DATA_MOUNT != "/data":
                 cmd.extend(["-v", f"{DEFAULT_DATA_MOUNT}:{DEFAULT_DATA_MOUNT}"])
         if DEFAULT_DB_MOUNT:
-            cmd.extend(["-v", f"{DEFAULT_DB_MOUNT}:/databases:ro"])
-        cmd.extend(["-v", f"{host_db_ws}:{DEFAULT_DB_WORKSPACE}:ro"])
+            cmd.extend(["-v", f"{DEFAULT_DB_MOUNT}:/databases"])
+        cmd.extend(["-v", f"{host_db_ws}:{DEFAULT_DB_WORKSPACE}"])
         if DEFAULT_TOOLS_FOLDER:
             cmd.extend(["-v", f"{DEFAULT_TOOLS_FOLDER}:/opt/diann:ro"])
         cmd.extend(

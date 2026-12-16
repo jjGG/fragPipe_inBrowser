@@ -449,8 +449,8 @@ def list_prepared_fastas(workspace_dir: Path = DEFAULT_DB_WORKSPACE) -> list[Pre
     if not workspace_dir.exists():
         return []
     items: list[PreparedFastaInfo] = []
-    for p in sorted(workspace_dir.glob("*.fa*"), key=lambda f: f.stat().st_mtime, reverse=True):
-        if not p.is_file():
+    for p in sorted(workspace_dir.iterdir(), key=lambda f: f.stat().st_mtime, reverse=True):
+        if not p.is_file() or p.suffix.lower() not in (".fas", ".fasta", ".fa"):
             continue
         try:
             records = parse_fasta_records(p.read_text(encoding="utf-8", errors="replace"))
