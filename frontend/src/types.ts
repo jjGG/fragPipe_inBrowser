@@ -241,6 +241,7 @@ export interface JobStatusRecord {
   status: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
   execution_mode: string;
   dry_run: boolean;
+  resume?: boolean;
   container_id: number;
   threads: number;
   ram_gb: number;
@@ -255,6 +256,15 @@ export interface JobStatusRecord {
   bfabric_workunit: BfabricWorkunitRecord | null;
 }
 
+export interface EngineTile {
+  name: string;
+  key: string;
+  version: string;
+  kind: string;
+  description: string;
+  url: string;
+}
+
 export interface RuntimeConfig {
   fragpipe_target_version: string;
   docker_cli_found: boolean;
@@ -267,6 +277,7 @@ export interface RuntimeConfig {
   local_fragpipe_bin: string | null;
   bfabric_mode: string;
   bfabric_url: string;
+  engine_tiles?: EngineTile[];
   bundled_tools: Array<{
     name: string;
     version: string;

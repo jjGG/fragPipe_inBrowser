@@ -31,6 +31,7 @@ MACHINE_LOCAL_WORKFLOW_KEYS = {
     "workflow.threads",
     "workdir",
     "database.db-path",
+    "diann.executable-path",
 }
 
 
@@ -306,6 +307,16 @@ def compare_fragpipe_outputs(
             "psm.tsv",
             ["Spectrum", "Peptide", "Charge"],
             lambda h: h in ("Probability", "Intensity", "Hyperscore"),
+        ),
+        (
+            "dia-quant-output/fragdia_protein.tsv",
+            ["Protein"],
+            lambda h: "Intensity" in h or "Q-value" in h,
+        ),
+        (
+            "dia-quant-output/report.pg_matrix.tsv",
+            ["Protein.Group"],
+            lambda h: h not in ("Protein.Group", "Protein.Ids", "Protein.Names", "Genes", "First.Protein.Description"),
         ),
         (
             "diann-output/report.pg_matrix.tsv",

@@ -6,14 +6,18 @@ import {
   Copy,
   Database,
   Download,
+  ExternalLink,
   FileCode2,
   GitBranch,
+  Layers,
+  ListOrdered,
   Play,
   Square,
   Terminal,
 } from 'lucide-react';
-import { api, downloadTextFile } from '../api';
+import { downloadTextFile } from '../api';
 import type {
+  BfabricWorkunitRecord,
   ExecutionPlanPreview,
   JobStatusRecord,
   ParameterSchema,
@@ -32,6 +36,8 @@ export const TabRunView: React.FC<{
   onRefreshPreview: () => void;
   dryRun: boolean;
   onDryRunChange: (v: boolean) => void;
+  resume: boolean;
+  onResumeChange: (v: boolean) => void;
   executionMode: string;
   onExecutionModeChange: (v: string) => void;
   autoStageBfabric: boolean;
@@ -39,6 +45,9 @@ export const TabRunView: React.FC<{
   onRunJob: () => void;
   onCancelJob: (jobId: string) => void;
   activeJob: JobStatusRecord | null;
+  jobs: JobStatusRecord[];
+  workunits: BfabricWorkunitRecord[];
+  onSelectJob: (job: JobStatusRecord) => void;
   liveLogs: string[];
   containerId: number;
   onManualStageBfabric: (jobId: string) => void;
@@ -55,6 +64,8 @@ export const TabRunView: React.FC<{
   onRefreshPreview,
   dryRun,
   onDryRunChange,
+  resume,
+  onResumeChange,
   executionMode,
   onExecutionModeChange,
   autoStageBfabric,
@@ -62,12 +73,15 @@ export const TabRunView: React.FC<{
   onRunJob,
   onCancelJob,
   activeJob,
+  jobs,
+  workunits,
+  onSelectJob,
   liveLogs,
   containerId,
   onManualStageBfabric,
   schemaParams,
 }) => {
-  const [subTab, setSubTab] = useState<'console' | 'dag' | 'docker' | 'files' | 'outputs'>('console');
+  const [subTab, setSubTab] = useState<'console' | 'dag' | 'docker' | 'files' | 'outputs' | 'queue'>('console');
   const [copied, setCopied] = useState(false);
   const consoleEndRef = useRef<HTMLDivElement>(null);
 
@@ -119,8 +133,8 @@ export const TabRunView: React.FC<{
 
       {/* Top Run Control Bar */}
       <SectionCard
-        title="Execute FragPipe Headless Workflow & Stage to B-Fabric"
-        subtitle="Generates authentic fragpipe.workflow + fragpipe-files.fp-manifest, runs headless FragPipe in Docker, and registers outputs as a B-Fabric Workunit."
+        title="Execute FragPipe v25.0 Headless Workflow, Run Queue & B-Fabric Staging"
+        subtitle="Generates fragpipe.workflow + fragpipe-files.fp-manifest, runs headless FragPipe v25.0 in Docker (with optional --resume & FragViz summary report), and stages outputs to B-Fabric."
       >
         <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
           <div className="md:col-span-4">
@@ -140,8 +154,8 @@ export const TabRunView: React.FC<{
               onChange={(e) => onExecutionModeChange(e.target.value)}
               className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium"
             >
-              <option value="simulate">Simulated Container Run (Dev / Verify DAG & Staging)</option>
-              <option value="docker">Docker Worker (fgcz/fragpipe-headless:24.0)</option>
+              <option value="simulate">Simulated Container Run (Verify v25.0 DAG & Staging)</option>
+              <option value="docker">Docker Worker (fgcz/fragpipe-headless:25.0)</option>
             </select>
           </div>
           <div className="md:col-span-5 flex flex-wrap items-center gap-4 pt-4">
@@ -151,11 +165,39 @@ export const TabRunView: React.FC<{
               onChange={onDryRunChange}
             />
             <BoolCheck
+              label="Resume Unfinished (--resume)"
+              checked={resume}
+              onChange={onResumeChange}
+            />
+            <BoolCheck
               label={`Auto-stage to B-Fabric (p${containerId})`}
               checked={autoStageBfabric}
               onChange={onAutoStageBfabricChange}
             />
           </div>
+        </div>
+
+        {/* FragViz & Output Retention Options (FragPipe v25.0 TabRun) */}
+        <div className="mt-3 flex flex-wrap items-center gap-6 rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
+          <span className="text-xs font-semibold text-slate-700">FragViz & Output Options:</span>
+          <BoolCheck
+            label="Export matched MS2 fragments to psm.tsv (fragviz --annotate)"
+            propKey="tab-run.export_matched_fragments"
+            checked={params['tab-run.export_matched_fragments'] === 'true'}
+            onChange={(c) => onParamChange('tab-run.export_matched_fragments', c ? 'true' : 'false')}
+          />
+          <BoolCheck
+            label="Package portable .fragviz viewer project"
+            propKey="tab-run.save_fragviz_project"
+            checked={params['tab-run.save_fragviz_project'] === 'true'}
+            onChange={(c) => onParamChange('tab-run.save_fragviz_project', c ? 'true' : 'false')}
+          />
+          <BoolCheck
+            label="Delete intermediate pepXML/PIN temp files"
+            propKey="tab-run.delete_temp_files"
+            checked={params['tab-run.delete_temp_files'] === 'true'}
+            onChange={(c) => onParamChange('tab-run.delete_temp_files', c ? 'true' : 'false')}
+          />
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
@@ -174,7 +216,7 @@ export const TabRunView: React.FC<{
               }`}
             >
               <Play className="h-4 w-4 fill-current" />
-              {dryRun ? 'Run Dry-Run Check' : 'RUN FRAGPIPE'}
+              {dryRun ? 'Run Dry-Run Check' : resume ? 'RESUME FRAGPIPE v25.0' : 'RUN FRAGPIPE v25.0'}
             </button>
 
             {isRunning && activeJob && (
@@ -219,14 +261,14 @@ export const TabRunView: React.FC<{
         </div>
       </SectionCard>
 
-      {/* Sub-navigation Inspector */}
+      {/* Sub-navigation Inspector (including FragPipe v25.0 integrated Run Queue) */}
       <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xs">
         <div className="flex flex-wrap border-b border-slate-200 bg-slate-50">
           {[
             { id: 'console', label: 'Live Console Output', icon: Terminal },
             {
               id: 'dag',
-              label: `Java / CLI Tool DAG (${preview?.pipeline_steps.length ?? 0} steps)`,
+              label: `Java / Rust Tool DAG (${preview?.pipeline_steps.length ?? 0} steps)`,
               icon: GitBranch,
             },
             { id: 'docker', label: 'Docker & Headless Command', icon: Terminal },
@@ -235,6 +277,11 @@ export const TabRunView: React.FC<{
               id: 'outputs',
               label: `Outputs & B-Fabric Staging (${activeJob?.output_files.length ?? 0})`,
               icon: Database,
+            },
+            {
+              id: 'queue',
+              label: `Run Queue & Workunits (${jobs.length})`,
+              icon: ListOrdered,
             },
           ].map((t) => {
             const Icon = t.icon;
@@ -262,7 +309,7 @@ export const TabRunView: React.FC<{
             <div className="h-96 overflow-y-auto rounded-lg bg-slate-950 p-4 font-mono text-xs leading-relaxed text-slate-200">
               {liveLogs.length === 0 ? (
                 <div className="text-slate-500">
-                  Ready to execute workflow &ldquo;{currentPreset}&rdquo;. Click &ldquo;RUN FRAGPIPE&rdquo; above to stream real-time FragPipe container logs...
+                  Ready to execute FragPipe v25.0 workflow &ldquo;{currentPreset}&rdquo;. Click &ldquo;RUN FRAGPIPE v25.0&rdquo; above to stream real-time container logs...
                 </div>
               ) : (
                 liveLogs.map((line, i) => {
@@ -290,14 +337,14 @@ export const TabRunView: React.FC<{
           {subTab === 'dag' && (
             <div className="space-y-2.5">
               <p className="text-xs text-slate-600">
-                Exact topological sequence of Java JARs, C++/Go binaries, and Python scripts invoked by <code>fragpipe --headless</code> for your current configuration:
+                Exact topological sequence of FragPipe v25.0 Java JARs and Rust/Go/.NET binaries invoked by <code>fragpipe --headless</code> (no Python or Mono required):
               </p>
               {preview?.pipeline_steps.map((step) => (
                 <div
                   key={step.step_number}
                   className="rounded-lg border border-slate-200 bg-slate-50/70 p-3"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-teal-600 text-[11px] font-bold text-white">
                         {step.step_number}
@@ -340,7 +387,7 @@ export const TabRunView: React.FC<{
 
               <div>
                 <span className="mb-1.5 block text-xs font-bold text-slate-800">
-                  Inner FragPipe Headless CLI
+                  Inner FragPipe v25.0 Headless CLI
                 </span>
                 <pre className="overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-200">
                   {preview.headless_cli}
@@ -417,7 +464,7 @@ export const TabRunView: React.FC<{
             <div className="space-y-4">
               {!activeJob ? (
                 <p className="py-6 text-center text-xs text-slate-500">
-                  Run a job first to inspect generated FragPipe TSV reports and B-Fabric Workunit registration.
+                  Run a job first to inspect generated FragPipe TSV/Parquet/FragViz reports and B-Fabric Workunit registration.
                 </p>
               ) : (
                 <>
@@ -499,12 +546,122 @@ export const TabRunView: React.FC<{
               )}
             </div>
           )}
+
+          {subTab === 'queue' && (
+            <div className="space-y-4">
+              <div>
+                <h4 className="mb-2 text-xs font-bold text-slate-800">
+                  Run Queue & Execution History ({jobs.length})
+                </h4>
+                {jobs.length === 0 ? (
+                  <p className="py-4 text-center text-xs text-slate-500">
+                    No jobs submitted yet. Click &ldquo;RUN FRAGPIPE v25.0&rdquo; above to launch or queue a workflow.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto rounded border border-slate-200">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                        <tr>
+                          <th className="px-3 py-2">Job ID</th>
+                          <th className="px-3 py-2">Job Name</th>
+                          <th className="px-3 py-2">Workflow</th>
+                          <th className="px-3 py-2">Container</th>
+                          <th className="px-3 py-2">Status</th>
+                          <th className="px-3 py-2">B-Fabric Workunit</th>
+                          <th className="px-3 py-2"></th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {jobs.map((j) => (
+                          <tr key={j.job_id} className="hover:bg-slate-50">
+                            <td className="px-3 py-2 font-mono text-[11px]">{j.job_id}</td>
+                            <td className="px-3 py-2 font-semibold text-slate-800">{j.job_name}</td>
+                            <td className="px-3 py-2">{j.workflow_preset}</td>
+                            <td className="px-3 py-2 font-mono">p{j.container_id}</td>
+                            <td className="px-3 py-2">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                  j.status === 'COMPLETED'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : j.status === 'RUNNING'
+                                    ? 'bg-sky-100 text-sky-800'
+                                    : j.status === 'FAILED'
+                                    ? 'bg-rose-100 text-rose-800'
+                                    : 'bg-slate-100 text-slate-700'
+                                }`}
+                              >
+                                {j.status}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2">
+                              {j.bfabric_workunit ? (
+                                <span className="font-mono text-indigo-700">
+                                  WU #{j.bfabric_workunit.workunit_id} ({j.bfabric_workunit.resources.length} files)
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 text-right">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onSelectJob(j);
+                                  setSubTab('console');
+                                }}
+                                className="rounded bg-teal-50 px-2.5 py-1 font-medium text-teal-700 hover:bg-teal-100"
+                              >
+                                Open Logs
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {workunits.length > 0 && (
+                <div>
+                  <h4 className="mb-2 text-xs font-bold text-slate-800">
+                    Registered B-Fabric Workunits ({workunits.length})
+                  </h4>
+                  <div className="space-y-2">
+                    {workunits.map((wu) => (
+                      <div
+                        key={wu.workunit_id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50/40 px-4 py-2.5 text-xs"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <Database className="h-4 w-4 text-indigo-600" />
+                          <div>
+                            <span className="font-bold text-indigo-950">
+                              Workunit #{wu.workunit_id}: {wu.name}
+                            </span>
+                            <span className="ml-2 text-slate-600">
+                              (Container p{wu.container_id} • {wu.resources.length} MD5 resources • {wu.status})
+                            </span>
+                          </div>
+                        </div>
+                        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-indigo-700">
+                          <Layers className="h-3.5 w-3.5" />
+                          {wu.bfabric_link}
+                          <ExternalLink className="h-3 w-3" />
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
       <RawNamespaceParamsAccordion
         tabId="run"
-        title="Run Tab Export Options (tab-run.*)"
+        title="Run Tab & FragViz Annotation Options (tab-run.*)"
         schemaParams={schemaParams}
         params={params}
         basePresetParams={basePresetParams}

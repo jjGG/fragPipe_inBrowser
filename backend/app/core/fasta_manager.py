@@ -31,6 +31,7 @@ DATA_FASTA_DIR = Path(__file__).resolve().parent.parent / "data" / "fasta"
 CONTAM_CRAP_118_PATH = DATA_FASTA_DIR / "philosopher_contam_crap118.fas"
 CONTAM_UNIV_381_PATH = DATA_FASTA_DIR / "philosopher_contam_universal381.fas"
 IRT_FUSION_PATH = DATA_FASTA_DIR / "irtfusion.fasta"
+PIERCE_IRT_PATH = DATA_FASTA_DIR / "Pierce_iRT.fasta"
 
 DEFAULT_DB_WORKSPACE = Path(
     os.environ.get(
@@ -212,10 +213,11 @@ def load_bundled_contaminants(
     return out
 
 
-def load_bundled_irt() -> list[FastaRecord]:
-    if not IRT_FUSION_PATH.exists():
+def load_bundled_irt(irt_set: str = "irtfusion") -> list[FastaRecord]:
+    src_path = PIERCE_IRT_PATH if irt_set == "pierce_irt" else IRT_FUSION_PATH
+    if not src_path.exists():
         return []
-    return parse_fasta_records(IRT_FUSION_PATH.read_text(encoding="utf-8"))
+    return parse_fasta_records(src_path.read_text(encoding="utf-8"))
 
 
 def build_prepared_fasta(

@@ -1,41 +1,50 @@
-# Headless FragPipe Linux Worker Image for FGCZ (adapted from official Nesvilab/FragPipe Dockerfile)
-# Runs exact upstream Java/C++/Mono/Python proteomics tools via `fragpipe --headless`
+# Headless FragPipe v25.0 Linux Worker Image for FGCZ (adapted from official Nesvilab/FragPipe v25.0 Dockerfile)
+#
+# Key FragPipe v25.0 Linux simplifications:
+#   1. Python (EasyPQP / report scripts) and Mono are NO LONGER REQUIRED on Linux!
+#      RawFileReader 8.0.42 reads Thermo .raw natively on Linux, and FragSpecLib, FragCast, FragDIA,
+#      FragNovo, diaTracer, PTMProphet-rs, and FragMeta are native Rust/C++ binaries (glibc >= 2.28).
+#   2. MSFragger 4.5, IonQuant 1.17.3, diaTracer 3.1.5, FragDIA 0.13.0, FragCast 0.11.1, and FragNovo 0.10.0
+#      are bundled directly inside FragPipe-25.0-linux.zip downloaded from https://fragpipe.info/fragpipe/
+#
+# Build usage (place FragPipe-25.0-linux.zip in the repository root, or pass --build-arg FRAGPIPE_ZIP_URL=...):
+#   docker build --platform linux/amd64 -f docker/Dockerfile.fragpipe-worker -t fgcz/fragpipe-headless:25.0 .
 FROM --platform=linux/amd64 ubuntu:24.04
 USER root
 ARG DEBIAN_FRONTEND=noninteractive
-ARG FRAGPIPE_VER=24.0
+ARG FRAGPIPE_VER=25.0
+ARG FRAGPIPE_ZIP=FragPipe-${FRAGPIPE_VER}-linux.zip
+ARG FRAGPIPE_ZIP_URL=""
 
 RUN apt-get -y update --fix-missing \
     && apt-get -y install --no-install-recommends \
-       ca-certificates gnupg software-properties-common \
-       git tar unzip wget openjdk-17-jdk
-
-# Mono runtime (required on Linux by Thermo RawFileReader for .raw files) & .NET 6.0 (for O-Pair)
-RUN gpg --homedir /tmp --no-default-keyring \
-        --keyring /usr/share/keyrings/mono-official-archive-keyring.gpg \
-        --keyserver hkp://keyserver.ubuntu.com:80 \
-        --recv-keys 3FA7E0328081BFF6A14DA29AA6A19B38D3D831EF \
-    && echo "deb [signed-by=/usr/share/keyrings/mono-official-archive-keyring.gpg] https://download.mono-project.com/repo/ubuntu stable-focal main" \
-       > /etc/apt/sources.list.d/mono-official-stable.list \
-    && add-apt-repository ppa:deadsnakes/ppa \
+       ca-certificates software-properties-common \
+       git tar unzip wget openjdk-17-jdk \
     && add-apt-repository ppa:dotnet/backports \
     && apt-get -y update \
     && apt-get -y install --no-install-recommends \
-       mono-devel dotnet-runtime-6.0 python3.11 python3-pip \
+       dotnet-runtime-6.0 \
     && rm -rf /var/lib/apt/lists/*
 
-# Python packages required by EasyPQP (SpecLib) and FragPipe report generation
-RUN pip install --break-system-packages \
-    git+https://github.com/Nesvilab/easypqp.git@master \
-    lxml plotly kaleido narwhals pyarrow pypdf2
-
-RUN mkdir -p /fragpipe_bin /opt/fragpipe_tools /data /databases /job \
+RUN mkdir -p /fragpipe_bin /opt/diann /data /databases /job \
     && chmod 777 /fragpipe_bin /job
 
 WORKDIR /fragpipe_bin
-RUN wget -q "https://github.com/Nesvilab/FragPipe/releases/download/${FRAGPIPE_VER}/FragPipe-${FRAGPIPE_VER}-linux.zip" -O fragpipe.zip \
-    && unzip -q fragpipe.zip -d "/fragpipe_bin/extracted" \
-    && rm fragpipe.zip \
+RUN --mount=type=bind,source=.,target=/ctx \
+    if [ -f "/ctx/${FRAGPIPE_ZIP}" ]; then \
+        echo "Installing FragPipe ${FRAGPIPE_VER} from local archive ${FRAGPIPE_ZIP}..." \
+        && unzip -q "/ctx/${FRAGPIPE_ZIP}" -d "/fragpipe_bin/extracted"; \
+    elif [ -n "${FRAGPIPE_ZIP_URL}" ]; then \
+        echo "Downloading FragPipe ${FRAGPIPE_VER} from ${FRAGPIPE_ZIP_URL}..." \
+        && wget -q "${FRAGPIPE_ZIP_URL}" -O /tmp/fragpipe.zip \
+        && unzip -q /tmp/fragpipe.zip -d "/fragpipe_bin/extracted" \
+        && rm /tmp/fragpipe.zip; \
+    else \
+        echo "ERROR: ${FRAGPIPE_ZIP} not found in build context and FRAGPIPE_ZIP_URL is empty." >&2; \
+        echo "Starting in FragPipe v25.0, MSFragger, IonQuant, diaTracer, FragDIA, FragCast, and FragNovo are bundled inside ${FRAGPIPE_ZIP} downloaded from https://fragpipe.info/fragpipe/" >&2; \
+        echo "Download ${FRAGPIPE_ZIP} into the repository root (or pass --build-arg FRAGPIPE_ZIP_URL=https://your-internal-mirror/${FRAGPIPE_ZIP}) and re-run docker build." >&2; \
+        exit 1; \
+    fi \
     && FP_BIN="$(find /fragpipe_bin/extracted -type f -path '*/bin/fragpipe' | head -n 1)" \
     && FP_HOME="$(dirname "$(dirname "$FP_BIN")")" \
     && mv "$FP_HOME" "/fragpipe_bin/fragpipe-${FRAGPIPE_VER}" \
@@ -43,7 +52,5 @@ RUN wget -q "https://github.com/Nesvilab/FragPipe/releases/download/${FRAGPIPE_V
     && ln -s "/fragpipe_bin/fragpipe-${FRAGPIPE_VER}" /fragpipe_bin/current \
     && chmod -R 777 /fragpipe_bin
 
-# Note: Mount institutional licensed MSFragger-*.jar, IonQuant-*.jar, and diaTracer-*.jar
-# into /opt/fragpipe_tools at runtime (passed via --config-tools-folder /opt/fragpipe_tools).
 ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64/
 CMD ["/bin/bash"]

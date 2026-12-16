@@ -1,11 +1,15 @@
-"""FragPipe v24.0 .workflow parser, serializer, modification codec, and schema catalog.
+"""FragPipe v25.0 .workflow parser, serializer, modification codec, and schema catalog.
 
-Reverse-engineered directly from Nesvilab/FragPipe:
-- org.nesvilab.fragpipe.Fragpipe (17 GUI tabs)
-- org.nesvilab.fragpipe.tabs.TabWorkflow (78 built-in .workflow presets)
+Reverse-engineered directly from Nesvilab/FragPipe v25.0:
+- org.nesvilab.fragpipe.Fragpipe (14 consolidated FlatLaf GUI tabs)
+- org.nesvilab.fragpipe.tabs.TabWorkflow (74 built-in .workflow presets & orderBuiltInWorkflows)
+- org.nesvilab.fragpipe.tabs.TabQuant (mutually exclusive MS1 / Isobaric / DIA quantification)
+- org.nesvilab.fragpipe.tabs.TabLibraryBuilder (Empirical FragSpecLib, Transfer Learning, Predicted FragCast)
+- org.nesvilab.fragpipe.tabs.TabDeNovo (FragNovo CPU de novo sequencing & LoRA fine-tuning)
+- org.nesvilab.fragpipe.tabs.TabReports (Special Reports: GlycoReporter, FPOP-Reporter, PTM-Shepherd)
 - org.nesvilab.fragpipe.tools.fragger.Mod (fix-mods and var-mods table codec)
-- org.nesvilab.fragpipe.tools.fragger.EnzymeProvider (enzyme-defs-supported.txt)
-- org.nesvilab.fragpipe.tools.tmtintegrator.QuantLabel (TMT / iTRAQ channels)
+- org.nesvilab.fragpipe.tools.fragger.EnzymeProvider (enzyme-defs-supported.txt, 23 enzymes incl. HTA)
+- org.nesvilab.fragpipe.tools.tmtintegrator.QuantLabel (TMT / iTRAQ / Hyperplexing channels)
 - org.nesvilab.fragpipe/ui.translations (GUI dropdown <-> .workflow value mappings)
 """
 
@@ -23,42 +27,129 @@ WORKFLOWS_DIR = DATA_DIR / "workflows"
 UI_TRANSLATIONS_PATH = DATA_DIR / "ui.translations"
 ENZYME_DEFS_PATH = DATA_DIR / "enzyme-defs-supported.txt"
 
+# Pinned presets matching TabWorkflow.orderBuiltInWorkflows() + FGCZ high-frequency workflows
 PINNED_WORKFLOWS: list[str] = [
-    "LFQ-MBR",
     "Basic-Search",
-    "DIA_SpecLib_Quant",
+    "Open",
+    "Mass-Offset-CommonPTMs",
+    "LFQ-MBR",
+    "DIA-PredLib",
+    "DIA-EmpLib",
     "TMT16",
     "TMT10",
-    "Open",
-    "Open-quickscan",
-    "Mass-Offset-CommonPTMs",
     "LFQ-phospho",
-    "DIA_SpecLib_Quant_diaPASEF",
+    "Nonspecific-HLA-denovo",
 ]
 
-# Exact 17 tabs from org.nesvilab.fragpipe.Fragpipe.createTabs()
+# Legacy v24.0 keys dropped on load by FragPipe v25.0 (Fragpipe.java:195-226)
+LEGACY_V24_DROPPED_KEYS: set[str] = {
+    "fragpipe-config.bin-diann",
+    "workflow.input.data-type.im-ms",
+    "workflow.input.data-type.regular-ms",
+    "tab-run.write_summary_report",
+    "freequant.run-freequant",
+    "freequant.rt-tol",
+    "freequant.mz-tol",
+    "ionquant.run-ionquant",
+    "msbooster.custom-mods",
+    "fragnovo.fragmentation",
+    "diatracer.run-diatracer",
+    "diann.run-dia-nn",
+}
+
+LEGACY_V24_DROPPED_PREFIXES: tuple[str, ...] = (
+    "crystalc.",
+    "ptmprophet.",
+    "fpop.",
+    "metaproteomics.",
+)
+
+# Exact 14 top-level tabs from org.nesvilab.fragpipe.Fragpipe.createTabs() in FragPipe v25.0
 FRAGPIPE_TABS: list[dict[str, str]] = [
-    {"id": "config", "title": "Config", "description": "Backend tool versions, Docker worker health, and license status"},
-    {"id": "workflow", "title": "Workflow", "description": "Workflow preset loader, global compute resources, and LC-MS manifest table"},
-    {"id": "dia-pseudo-ms2", "title": "DIA Pseudo MS2", "description": "DIA-Umpire SE and diaTracer pseudo-MS2 extraction"},
-    {"id": "database", "title": "Database", "description": "FASTA protein sequence database, decoy prefix, and metaproteomics"},
-    {"id": "msfragger", "title": "MSFragger", "description": "Peptide search engine tolerances, digestion enzymes, modifications, and mass offsets"},
-    {"id": "validation", "title": "Validation", "description": "Crystal-C, MSBooster, Percolator / PeptideProphet, PTMProphet, ProteinProphet, and Philosopher FDR"},
-    {"id": "ptms", "title": "PTMs", "description": "PTM-Shepherd open-search modification profiling, localization, and diagnostic ion mining"},
-    {"id": "glyco", "title": "Glyco", "description": "N/O-glycan databases, PTM-Shepherd glycan assignment, O-Pair, and MBG"},
-    {"id": "quant-ms1", "title": "Quant (MS1)", "description": "IonQuant MS1 label-free quantification (LFQ), match-between-runs (MBR), SILAC, and FreeQuant"},
-    {"id": "quant-isobaric", "title": "Quant (Isobaric)", "description": "TMT-Integrator multiplexed TMT/iTRAQ quantification and channel sample annotations"},
-    {"id": "speclib", "title": "Spec Lib", "description": "EasyPQP spectral library generation and RT/IM calibration"},
-    {"id": "transfer-learning", "title": "Transfer Learning", "description": "Fine-tuned RT, MS2, and IM deep-learning prediction models"},
-    {"id": "quant-dia", "title": "Quant (DIA)", "description": "DIA-NN library-based and library-free DIA quantification (QuantUMS)"},
-    {"id": "skyline", "title": "Skyline", "description": "Skyline targeted/DIA document generation"},
-    {"id": "run", "title": "Run", "description": "Output directory, generated workflow/manifest/CLI inspector, live execution console, and B-Fabric LIMS staging"},
-    {"id": "batch", "title": "Batch", "description": "Submitted job queue, execution history, and B-Fabric workunits"},
-    {"id": "downstream", "title": "Downstream", "description": "SAINTexpress interactomics, FPOP quantification, and FragPipe-Analyst / MSstats handoff"},
+    {
+        "id": "config",
+        "title": "Config",
+        "description": "Bundled v25.0 engines (MSFragger, diaTracer, FragCast, IonQuant, FragDIA, FragNovo) and container health",
+    },
+    {
+        "id": "workflow",
+        "title": "Workflow",
+        "description": "74 official v25.0 workflow presets, compute resources, and LC-MS manifest table",
+    },
+    {
+        "id": "dia-pseudo-ms2",
+        "title": "DIA Pseudo MS2",
+        "description": "DIA-Umpire SE 2.4.0 and automatic diaTracer 3.1.5 Rust pseudo-MS2 extraction for Bruker .d DIA files",
+    },
+    {
+        "id": "database",
+        "title": "Database",
+        "description": "FASTA database, local upload & UniProt downloader (+ Philosopher contam_ & rev_ decoys), and FragMeta",
+    },
+    {
+        "id": "msfragger",
+        "title": "MSFragger",
+        "description": "MSFragger 4.5 tolerances, precursor m/z range, 23 enzymes (+ HTA), modifications, mass offsets, and FragDbSplitter",
+    },
+    {
+        "id": "validation",
+        "title": "Validation",
+        "description": "MSBooster 1.18 (FragCast/Koina), Percolator / PeptideProphet, PTMProphet-rs, ProteinProphet, and Philosopher 5.2 FDR",
+    },
+    {
+        "id": "denovo",
+        "title": "De Novo",
+        "description": "FragNovo 0.10 CPU de novo peptide sequencing, 6 pretrained models, LoRA fine-tuning, and psm.tsv integration",
+    },
+    {
+        "id": "glyco",
+        "title": "Glyco",
+        "description": "GlycoShepherd 0.3.3 glycan composition & FDR, 144 human N-glycan DB, O-Pair 1.2.1, and MBG 0.4.0",
+    },
+    {
+        "id": "library-builder",
+        "title": "Library Builder",
+        "description": "Empirical Library (FragSpecLib), Transfer Learning (FragCast), and Predicted Library (FragCast Parquet)",
+    },
+    {
+        "id": "quant",
+        "title": "Quant",
+        "description": "Single-step quantification: DDA MS1 (IonQuant 1.17.3), DDA Isobaric (TMT-Integrator 6.4.2 + Hyperplexing), or DIA (FragDIA / DIA-NN)",
+    },
+    {
+        "id": "skyline",
+        "title": "Skyline",
+        "description": "Skyline targeted/DIA document generation and FragReporter reports",
+    },
+    {
+        "id": "special-reports",
+        "title": "Special Reports",
+        "description": "Glyco (GlycoReporter 0.3.2), FPOP (FPOP-Reporter 0.3.1), and Open Search (PTM-Shepherd 3.2.1)",
+    },
+    {
+        "id": "run",
+        "title": "Run",
+        "description": "Workdir, generated .workflow/.fp-manifest/CLI preview, --resume, FragViz annotations, Run Queue, and B-Fabric LIMS staging",
+    },
+    {
+        "id": "downstream",
+        "title": "Downstream",
+        "description": "SAINTexpress interactomics, FragViz summary report & .fragviz projects, and FragPipe-Analyst / MSstats handoff",
+    },
 ]
 
-# Exact reagent definitions ported from QuantLabel.java
+# Exact reagent definitions ported from QuantLabel.java (v25.0, including hyperplexing probes)
 QUANT_LABELS: dict[str, dict[str, Any]] = {
+    "TMT-0": {
+        "type": "TMT",
+        "mass": 224.152478,
+        "channels": ["126"],
+    },
+    "TMT-2": {
+        "type": "TMT",
+        "mass": 225.155833,
+        "channels": ["126", "127C"],
+    },
     "TMT-6": {
         "type": "TMT",
         "mass": 229.162932,
@@ -115,6 +206,19 @@ QUANT_LABELS: dict[str, dict[str, Any]] = {
         "mass": 329.226595,
         "channels": ["126", "127", "128", "129", "130", "131"],
     },
+    "sCLIP-6": {
+        "type": "sCLIP",
+        "mass": 481.2,
+        "channels": ["300", "301N", "301C", "302N", "302O", "302C"],
+    },
+    "IBT-16": {
+        "type": "IBT",
+        "mass": 227.1,
+        "channels": [
+            "114", "115N", "115C", "116N", "116C", "117N", "117C", "118N",
+            "118C", "119N", "119C", "120N", "120C", "121N", "121C", "122",
+        ],
+    },
     "DiLeu-12": {
         "type": "DiLeu",
         "mass": 145.12,
@@ -136,6 +240,7 @@ COMMON_VARIABLE_MOD_PRESETS: list[dict[str, Any]] = [
     {"name": "SILAC Heavy Lys8 (K)", "massDelta": 8.014199, "sites": "K", "maxOccurrences": 2},
     {"name": "SILAC Heavy Arg10 (R)", "massDelta": 10.008269, "sites": "R", "maxOccurrences": 2},
     {"name": "Citrullination (R)", "massDelta": 0.984016, "sites": "R", "maxOccurrences": 2},
+    {"name": "N-Glycan Sequon {N[^P][ST]} (+0.9840 PNGaseF)", "massDelta": 0.984016, "sites": "{N[^P][ST]}", "maxOccurrences": 2},
 ]
 
 
@@ -199,7 +304,7 @@ class TabConfiguredGroup(BaseModel):
 
 
 def clean_workflow_description(raw: str) -> str:
-    """Strip legacy Swing/MS-Word HTML tags from workflow.description while preserving readable text."""
+    """Strip Swing/HTML tags from workflow.description while preserving readable text."""
     if not raw:
         return ""
     txt = re.sub(r"<\s*br\s*/?\s*>", " ", raw, flags=re.IGNORECASE)
@@ -210,18 +315,21 @@ def clean_workflow_description(raw: str) -> str:
 
 
 def infer_workflow_lcms_mode(name: str, params: dict[str, str]) -> tuple[str, bool]:
-    """Infer expected LC-MS Data Type (DDA, DIA, GPF-DIA, DDA+) and IM-MS flag for a preset."""
+    """Infer expected LC-MS Data Type (DDA, DIA, GPF-DIA, DDA+) for a v25.0 preset.
+
+    Note: In FragPipe v25.0, Regular MS / IM-MS radio buttons were removed because Bruker `.d`
+    input files automatically count as ion mobility.
+    """
     low = name.lower()
-    im_ms = "diapasef" in low or params.get("workflow.input.data-type.im-ms") == "true"
+    im_ms = "diapasef" in low
     if "gpfdia" in low or "gpf-dia" in low:
         dt = "GPF-DIA"
-    elif low == "wwa" or "dda+" in low:
+    elif "dda+" in low:
         dt = "DDA+"
     elif (
         "dia" in low
-        or params.get("diann.run-dia-nn") == "true"
+        or params.get("dia.run-dia-quant") == "true"
         or params.get("diaumpire.run-diaumpire") == "true"
-        or params.get("diatracer.run-diatracer") == "true"
     ):
         dt = "DIA"
     else:
@@ -294,7 +402,6 @@ def parse_workflow_text(content: str) -> dict[str, str]:
         line = raw_line.lstrip() if continuing else raw_line.strip()
         if not continuing and (not line or line.startswith("#") or line.startswith("!")):
             continue
-        # Count trailing backslashes to detect line continuation
         bs_count = len(line) - len(line.rstrip("\\"))
         if bs_count % 2 == 1:
             buf += line[:-1]
@@ -309,7 +416,6 @@ def parse_workflow_text(content: str) -> dict[str, str]:
 
     props: dict[str, str] = {}
     for entry in logical_lines:
-        # Find first unescaped '=' or ':'
         sep_idx = -1
         escaped = False
         for i, ch in enumerate(entry):
@@ -333,19 +439,39 @@ def parse_workflow_text(content: str) -> dict[str, str]:
 
 
 def filter_props_for_workflow(key: str) -> bool:
-    """Exact port of org.nesvilab.fragpipe.tabs.TabWorkflow.filterPropsForWorkflow(String)."""
+    """Exact port of FragPipe v25.0 TabWorkflow.filterPropsForWorkflow(String)."""
     k = key.lower()
     if "do-not-cache" in k and "workflow-option" not in k:
         return False
-    if k == "workdir" or k.endswith(".ram") or k.endswith(".threads") or k.startswith("fragpipe-config."):
+    if (
+        k == "workdir"
+        or k.endswith(".ram")
+        or k.endswith(".threads")
+        or k.startswith("fragpipe-config.")
+        or k == "diann.executable-path"
+    ):
         return False
     return True
 
 
+def migrate_legacy_workflow_dict(parsed: dict[str, str]) -> dict[str, str]:
+    """Strip retired FragPipe <=24.0 keys when importing older user .workflow files."""
+    cleaned: dict[str, str] = {}
+    for k, v in parsed.items():
+        if k in LEGACY_V24_DROPPED_KEYS:
+            continue
+        if any(k.startswith(pfx) for pfx in LEGACY_V24_DROPPED_PREFIXES):
+            continue
+        cleaned[k] = v
+    return cleaned
+
+
 def normalize_gui_invariants(params: dict[str, Any]) -> dict[str, str]:
-    """Enforce FragPipe Swing GUI reactive widget couplings (ButtonGroups & output_format rules)."""
+    """Enforce FragPipe v25.0 Swing GUI reactive widget couplings (ButtonGroups & TabQuant rules)."""
     out: dict[str, str] = {}
     for k, v in params.items():
+        if k in LEGACY_V24_DROPPED_KEYS or any(k.startswith(pfx) for pfx in LEGACY_V24_DROPPED_PREFIXES):
+            continue
         if v is None:
             out[k] = ""
         elif isinstance(v, bool):
@@ -353,7 +479,7 @@ def normalize_gui_invariants(params: dict[str, Any]) -> dict[str, str]:
         else:
             out[k] = str(v)
 
-    # 1. PSMValidation ButtonGroup + FragpipeRun.java:252-267 MSFragger output_format invariant
+    # 1. PSMValidation ButtonGroup + FragpipeRun.java:230-245 MSFragger output_format invariant
     if out.get("run-validation-tab", "true") == "true" and out.get("run-psm-validation", "true") == "true":
         if out.get("percolator.run-percolator") == "true":
             out["peptide-prophet.run-peptide-prophet"] = "false"
@@ -368,9 +494,33 @@ def normalize_gui_invariants(params: dict[str, Any]) -> dict[str, str]:
             if "pepxml" not in fmt_low:
                 out["msfragger.output_format"] = "tsv_pepXML" if "tsv" in fmt_low else "pepXML_pin"
 
-    # 2. QuantPanelLabelfree.java ButtonGroups (IonQuant vs FreeQuant; LFQ vs Labeling)
-    if out.get("ionquant.run-ionquant") == "true" and out.get("freequant.run-freequant") == "true":
-        out["freequant.run-freequant"] = "false"
+    # 2. TabQuant.java:282 keepMostSpecific — at most ONE quantification step runs (DIA > Isobaric > MS1)
+    quant_keys = (
+        "quantitation.run-label-free-quant",
+        "tmtintegrator.run-tmtintegrator",
+        "dia.run-dia-quant",
+    )
+    active_quants = [qk for qk in quant_keys if out.get(qk) == "true"]
+    if len(active_quants) > 1:
+        kept = active_quants[-1]
+        for qk in active_quants:
+            if qk != kept:
+                out[qk] = "false"
+
+    # 3. DiaQuantification.java ButtonGroup (FragDIA vs DIA-NN mutually exclusive radios)
+    if "fragdia.run-fragdia" in out or "diann.run-diann" in out:
+        if out.get("diann.run-diann") == "true" and out.get("fragdia.run-fragdia") != "true":
+            out["fragdia.run-fragdia"] = "false"
+            out["diann.run-diann"] = "true"
+        elif out.get("diann.run-diann") == "true" and out.get("fragdia.run-fragdia") == "true":
+            # Default to FragDIA if both accidentally set
+            out["fragdia.run-fragdia"] = "true"
+            out["diann.run-diann"] = "false"
+        elif out.get("fragdia.run-fragdia") != "true" and out.get("diann.run-diann") != "true":
+            out["fragdia.run-fragdia"] = "true"
+            out["diann.run-diann"] = "false"
+
+    # 4. QuantPanelLabelfree.java ButtonGroup (LFQ vs Labeling)
     if out.get("ionquant.use-lfq") == "true" and out.get("ionquant.use-labeling") == "true":
         out["ionquant.use-lfq"] = "false"
 
@@ -383,7 +533,7 @@ def serialize_workflow_text(
     sort_keys: bool = True,
     apply_gui_filter: bool = True,
 ) -> str:
-    """Serialize parameters into an authentic FragPipe v24.0 .workflow file."""
+    """Serialize parameters into an authentic FragPipe v25.0 .workflow file."""
     lines = [f"# Workflow: {workflow_name}", ""]
     filtered = [
         (k, v)
@@ -426,7 +576,7 @@ def parse_mods_table(raw_value: str) -> list[ModEntry]:
             continue
         try:
             mass_delta = float(pieces[0].strip())
-            sites = pieces[1]  # Keep exact spacing e.g. 'B ' in fix-mods
+            sites = pieces[1]
             enabled = pieces[2].strip().lower() == "true"
             max_occ = int(pieces[3].strip())
             entries.append(
@@ -452,7 +602,7 @@ def serialize_mods_table(mods: list[ModEntry]) -> str:
 
 
 def load_enzymes() -> list[EnzymeDef]:
-    """Parse enzyme-defs-supported.txt from FragPipe-GUI."""
+    """Parse enzyme-defs-supported.txt from FragPipe-GUI (23 enzymes in v25.0 incl. HTA)."""
     if not ENZYME_DEFS_PATH.exists():
         return []
     enzymes: list[EnzymeDef] = []
@@ -491,10 +641,8 @@ def load_ui_translations() -> dict[str, list[EnumOption]]:
         key = key_part.strip()
         label = label_part.strip()
         val = val_part.strip()
-        # Skip internal dev-only channel sets
         if key == "tmtintegrator.channel_num" and label in ("develop", "develop2"):
             continue
-        # Note: in .workflow files tmtintegrator.channel_num stores the label name (e.g. TMT-16)
         stored_val = label if key == "tmtintegrator.channel_num" else val
         if key not in mapping:
             mapping[key] = []
@@ -506,128 +654,180 @@ def load_ui_translations() -> dict[str, list[EnumOption]]:
 
 
 def categorize_workflow(name: str) -> str:
-    """Group FragPipe's 78 presets into intuitive proteomics categories."""
+    """Group FragPipe v25.0's 74 presets into intuitive proteomics categories."""
     low = name.lower()
     if "glyco" in low:
-        return "Glycoproteomics"
+        return "Glycoproteomics (GlycoShepherd / O-Pair)"
     if "tmt" in low or "itraq" in low:
-        return "Isobaric (TMT / iTRAQ)"
+        return "Isobaric (TMT / iTRAQ / Hyperplex)"
     if "dia" in low or "gpf" in low:
-        return "DIA (DIA-NN / SpecLib)"
-    if "hla" in low or "nonspecific" in low:
-        return "Immunopeptidomics / Nonspecific"
-    if "chemprot" in low or "fpop" in low or "abpp" in low:
-        return "Chemical Proteomics (ABPP / FPOP)"
+        return "DIA (FragDIA / FragCast / EmpLib & PredLib)"
+    if "hla" in low or "nonspecific" in low or "denovo" in low:
+        return "Immunopeptidomics / De Novo / Nonspecific"
+    if "chemprot" in low or "fpop" in low or "abpp" in low or "hip-frag" in low:
+        return "Chemical Proteomics (ABPP / FPOP / HiP-Frag)"
     if "silac" in low:
         return "SILAC / MS1 Labeling"
-    if "open" in low or "offset" in low or "labile" in low or "diagnostic" in low or "phospho" in low or "ubiq" in low or "citrullin" in low:
+    if (
+        "open" in low
+        or "offset" in low
+        or "labile" in low
+        or "diagnostic" in low
+        or "phospho" in low
+        or "ubiq" in low
+        or "citrullin" in low
+    ):
         return "PTMs / Open & Offset Search"
     return "Standard DDA & LFQ"
 
 
 def detect_active_tools(params: dict[str, str]) -> list[str]:
-    """Inspect a .workflow dict and return the ordered pipeline of enabled FragPipe modules."""
+    """Inspect a FragPipe v25.0 .workflow dict and return the ordered pipeline of enabled tools."""
     tools: list[str] = []
     if params.get("diaumpire.run-diaumpire") == "true":
         tools.append("DIA-Umpire")
-    if params.get("diatracer.run-diatracer") == "true":
-        tools.append("diaTracer")
+    if params.get("fragmeta.run-fragmeta") == "true":
+        tools.append("FragMeta")
     if params.get("msfragger.run-msfragger") == "true":
-        tools.append("MSFragger")
-    if params.get("crystalc.run-crystalc") == "true":
-        tools.append("Crystal-C")
+        try:
+            slices = int(params.get("msfragger.misc.slice-db", "1") or "1")
+        except ValueError:
+            slices = 1
+        tools.append("MSFragger + FragDbSplitter" if slices > 1 else "MSFragger")
     if params.get("run-validation-tab", "true") == "true":
         if params.get("msbooster.run-msbooster") == "true":
-            tools.append("MSBooster")
+            model_type = params.get("msbooster.model", "FragCast")
+            tools.append(f"MSBooster ({model_type})")
         if params.get("run-psm-validation", "true") == "true":
             if params.get("percolator.run-percolator") == "true":
                 tools.append("Percolator")
             elif params.get("peptide-prophet.run-peptide-prophet") == "true":
                 tools.append("PeptideProphet")
-        if params.get("ptmprophet.run-ptmprophet") == "true":
-            tools.append("PTMProphet")
+        if params.get("ptmprophet-rs.run-ptmprophet-rs") == "true":
+            tools.append("PTMProphet-rs")
         if params.get("protein-prophet.run-protein-prophet") == "true":
             tools.append("ProteinProphet")
         if params.get("phi-report.run-report") == "true":
             tools.append("Philosopher")
-    if params.get("ptmshepherd.run-shepherd") == "true":
-        tools.append("PTM-Shepherd")
+    if params.get("fragnovo.run-fragnovo") == "true":
+        tools.append("FragNovo")
+    if params.get("glycoshepherd.run-glycoshepherd") == "true":
+        tools.append("GlycoShepherd")
     if params.get("opair.run-opair") == "true":
         tools.append("O-Pair")
     if params.get("mbg.run-mbg") == "true":
         tools.append("MBG")
+    if params.get("speclibgen.run-speclibgen") == "true":
+        tools.append("FragSpecLib (EmpLib)")
+    if params.get("transfer-learning.run-transfer-learning") == "true":
+        tools.append("FragCast (Transfer Learning)")
+    if params.get("pred-spec-lib.run-pred-spec-lib") == "true":
+        tools.append("FragCast (PredLib)")
     if params.get("quantitation.run-label-free-quant") == "true":
-        if params.get("ionquant.run-ionquant") == "true":
-            tools.append("IonQuant")
-        elif params.get("freequant.run-freequant") == "true":
-            tools.append("FreeQuant")
+        tools.append("IonQuant")
     if params.get("tmtintegrator.run-tmtintegrator") == "true":
         tools.append("TMT-Integrator")
-    if params.get("speclibgen.run-speclibgen") == "true":
-        tools.append("EasyPQP (SpecLib)")
-    if params.get("diann.run-dia-nn") == "true":
-        tools.append("DIA-NN")
+    if params.get("dia.run-dia-quant") == "true":
+        if params.get("diann.run-diann") == "true":
+            tools.append("DIA-NN + FragReporter")
+        else:
+            tools.append("FragDIA")
     if params.get("skyline.run-skyline") == "true":
         tools.append("Skyline")
-    if params.get("fpop.fragpipe.fpop.run-fpop") == "true":
-        tools.append("FPOP")
+    if params.get("glycoreporter.run-glycoreporter") == "true":
+        tools.append("GlycoReporter")
+    if params.get("fpopreporter.run-fpopreporter") == "true":
+        tools.append("FPOP-Reporter")
+    if params.get("ptmshepherd.run-shepherd") == "true":
+        tools.append("PTM-Shepherd")
     if params.get("saintexpress.run-saint-express") == "true":
         tools.append("SAINTexpress")
+    tools.append("FragViz Report")
     return tools
 
 
 def map_key_to_tab(key: str) -> str:
-    """Map any of the 411 FragPipe .workflow parameter keys to its exact GUI tab ID."""
+    """Map any of the 497 FragPipe v25.0 .workflow parameter keys to its exact 14-tab GUI ID."""
     if key.startswith(("diaumpire.", "diatracer.")):
         return "dia-pseudo-ms2"
-    if key.startswith(("database.", "metaproteomics.")):
+    if key.startswith(("database.", "fragmeta.")):
         return "database"
     if key.startswith("msfragger."):
         return "msfragger"
     if key in ("run-validation-tab", "run-psm-validation") or key.startswith(
-        ("crystalc.", "msbooster.", "percolator.", "peptide-prophet.", "ptmprophet.", "protein-prophet.", "phi-report.")
+        ("msbooster.", "percolator.", "peptide-prophet.", "ptmprophet-rs.", "protein-prophet.", "phi-report.")
     ):
         return "validation"
-    if key.startswith(("opair.", "mbg.")) or key.startswith("ptmshepherd.glyco") or key in (
-        "ptmshepherd.run_glyco_mode",
-        "ptmshepherd.n_glyco",
-        "ptmshepherd.cap_y_ions",
-        "ptmshepherd.remove_glycan_delta_mass",
-        "ptmshepherd.print_full_glyco_params",
-        "ptmshepherd.use_glycan_fragment_probs",
-    ):
+    if key.startswith("fragnovo."):
+        return "denovo"
+    if key.startswith(("glyco.", "glycoshepherd.", "opair.", "mbg.")):
         return "glyco"
-    if key.startswith("ptmshepherd."):
-        return "ptms"
-    if key.startswith(("ionquant.", "freequant.", "quantitation.")):
-        return "quant-ms1"
-    if key.startswith("tmtintegrator."):
-        return "quant-isobaric"
-    if key.startswith("speclibgen."):
-        return "speclib"
-    if key.startswith("transfer-learning."):
-        return "transfer-learning"
-    if key.startswith("diann."):
-        return "quant-dia"
+    if key.startswith(("speclibgen.", "transfer-learning.", "pred-spec-lib.")):
+        return "library-builder"
+    if key.startswith(("ionquant.", "quantitation.", "tmtintegrator.", "dia.", "fragdia.", "diann.")):
+        return "quant"
     if key.startswith("skyline."):
         return "skyline"
+    if key.startswith(("glycoreporter.", "fpopreporter.", "ptmshepherd.")):
+        return "special-reports"
     if key.startswith("tab-run.") or key == "workdir":
         return "run"
-    if key.startswith(("saintexpress.", "fpop.")):
+    if key.startswith("saintexpress."):
         return "downstream"
     return "workflow"
 
 
 def _humanize_key(key: str) -> str:
     tail = key.split(".", 1)[1] if "." in key else key
-    tail = tail.replace("misc.fragger.", "").replace("easypqp.", "EasyPQP ")
+    tail = tail.replace("misc.fragger.", "")
     tail = tail.replace("_", " ").replace("-", " ").replace(".", " / ")
     return tail[:1].upper() + tail[1:]
 
 
+def _order_builtin_workflow_names(names: list[str]) -> list[str]:
+    """Port of FragPipe v25.0 TabWorkflow.orderBuiltInWorkflows(Collection<String>)."""
+    upstream_pinned = [
+        "Basic-Search",
+        "Open",
+        "Mass-Offset-CommonPTMs",
+        "LFQ-MBR",
+        "DIA-EmpLib",
+    ]
+    order = [p for p in upstream_pinned if p in names]
+    order.extend(sorted(n for n in names if n not in upstream_pinned))
+
+    def move_before(item: str, anchor: str) -> None:
+        if item != anchor and item in order and anchor in order:
+            order.remove(item)
+            order.insert(order.index(anchor), item)
+
+    def move_after(item: str, anchor: str) -> None:
+        if item != anchor and item in order and anchor in order:
+            order.remove(item)
+            order.insert(order.index(anchor) + 1, item)
+
+    def move_after_last(item: str, prefix: str) -> None:
+        if item not in order:
+            return
+        at = order.index(item)
+        last = -1
+        for idx, cand in enumerate(order):
+            if idx != at and cand.startswith(prefix):
+                last = idx
+        if last >= 0:
+            order.pop(at)
+            order.insert(last if at < last else last + 1, item)
+
+    move_before("DIA-PredLib", "DIA-EmpLib")
+    move_after("DIA-TL-PredLib_Phospho", "DIA-EmpLib_Phospho")
+    move_after_last("MultiplexedDIA-EmpLib", "DIA-")
+    move_after_last("MultiplexedDIA-TL-PredLib", "MultiplexedDIA-")
+    return order
+
+
 @dataclass
 class WorkflowCatalog:
-    """In-memory index of all 78 official FragPipe workflows and full 411-key schema."""
+    """In-memory index of all 74 official FragPipe v25.0 workflows and full 497+ key schema."""
 
     workflows: dict[str, dict[str, str]] = field(default_factory=dict)
     summaries: list[WorkflowSummary] = field(default_factory=list)
@@ -645,7 +845,6 @@ class WorkflowCatalog:
         for path in sorted(WORKFLOWS_DIR.glob("*.workflow")):
             name = path.stem
             parsed = parse_workflow_text(path.read_text(encoding="utf-8", errors="replace"))
-            # Ensure database.db-path exists in schema/defaults even though presets leave it unset
             parsed.setdefault("database.db-path", "")
             parsed.setdefault("workflow.ram", "0")
             parsed.setdefault("workflow.threads", "16")
@@ -653,12 +852,8 @@ class WorkflowCatalog:
             for k, v in parsed.items():
                 observed_values.setdefault(k, set()).add(v)
 
-        # Order summaries with pinned presets at the top
-        pinned_rank = {w: idx for idx, w in enumerate(PINNED_WORKFLOWS)}
-        ordered_names = sorted(
-            workflows.keys(),
-            key=lambda n: (0 if n in pinned_rank else 1, pinned_rank.get(n, 999), n.lower()),
-        )
+        ordered_names = _order_builtin_workflow_names(list(workflows.keys()))
+        pinned_set = set(PINNED_WORKFLOWS)
 
         summaries: list[WorkflowSummary] = []
         for name in ordered_names:
@@ -668,16 +863,15 @@ class WorkflowCatalog:
                 WorkflowSummary(
                     name=name,
                     category=categorize_workflow(name),
-                    pinned=name in pinned_rank,
+                    pinned=name in pinned_set,
                     description=clean_workflow_description(p.get("workflow.description", "")),
-                    saved_with_ver=p.get("workflow.saved-with-ver", "24.0"),
+                    saved_with_ver=p.get("workflow.saved-with-ver", "25.0"),
                     active_tools=detect_active_tools(p),
                     recommended_data_type=rec_dt,
                     recommended_im_ms=rec_im,
                 )
             )
 
-        # Build complete parameter schema across all observed keys
         default_wf = workflows.get("LFQ-MBR") or next(iter(workflows.values()), {})
         enzyme_options = [EnumOption(label=e.name, value=e.name) for e in enzymes]
         schema: list[ParameterSchema] = []
@@ -701,14 +895,8 @@ class WorkflowCatalog:
                 vtype = "enum"
                 options = enzyme_options
             elif key in ui_trans:
-                # Note: some ionquant keys in ui.translations map true/false to 1/0
-                opts = ui_trans[key]
-                if {o.label.lower() for o in opts} == {"true", "false"} and non_empty <= {"0", "1", "true", "false"}:
-                    vtype = "enum"
-                    options = opts
-                else:
-                    vtype = "enum"
-                    options = opts
+                vtype = "enum"
+                options = ui_trans[key]
             elif non_empty and non_empty <= {"true", "false"}:
                 vtype = "boolean"
             elif non_empty and all(re.fullmatch(r"-?\d+", v) for v in non_empty):
@@ -755,12 +943,11 @@ class WorkflowCatalog:
         return val if val != "" else "(empty)"
 
     def summarize_configured_groups(self, params: dict[str, str]) -> list[TabConfiguredGroup]:
-        """Return per-tab list of essential + non-default parameters configured by this workflow."""
+        """Return per-tab list of essential + non-default parameters configured by this v25.0 workflow."""
         baseline = self.workflows.get("Basic-Search", {})
         tab_title_map = {t["id"]: t["title"] for t in FRAGPIPE_TABS}
         tab_order = {t["id"]: idx for idx, t in enumerate(FRAGPIPE_TABS)}
 
-        # Always show core identity keys so users see tolerances, enzyme, mods, and quant mode
         essential_keys = {
             "msfragger.precursor_mass_lower",
             "msfragger.precursor_mass_upper",
@@ -773,55 +960,72 @@ class WorkflowCatalog:
             "msfragger.table.fix-mods",
             "msfragger.table.var-mods",
             "msbooster.run-msbooster",
+            "msbooster.model",
             "percolator.run-percolator",
             "peptide-prophet.run-peptide-prophet",
-            "ptmprophet.run-ptmprophet",
+            "ptmprophet-rs.run-ptmprophet-rs",
             "phi-report.filter",
             "ionquant.mbr",
             "ionquant.maxlfq",
             "ionquant.normalization",
-            "ionquant.use-labeling",
-            "diann.q-value",
-            "diann.quantification-strategy",
-            "diann.quantification-strategy-2",
+            "fragdia.two-pass",
+            "fragdia.intensity-mode",
+            "fragdia.global-protein-q",
         }
 
-        # Map disabled module prefixes so we don't clutter summary with inactive sub-parameters
         inactive_prefixes: list[str] = []
         if params.get("diaumpire.run-diaumpire") != "true":
             inactive_prefixes.append("diaumpire.")
-        if params.get("diatracer.run-diatracer") != "true":
-            inactive_prefixes.append("diatracer.")
-        if params.get("ptmshepherd.run-shepherd") != "true" and params.get("ptmshepherd.run_glyco_mode") != "true":
-            inactive_prefixes.append("ptmshepherd.")
+        if params.get("fragmeta.run-fragmeta") != "true":
+            inactive_prefixes.append("fragmeta.")
+        if params.get("fragnovo.run-fragnovo") != "true":
+            inactive_prefixes.append("fragnovo.")
+        if params.get("glycoshepherd.run-glycoshepherd") != "true":
+            inactive_prefixes.append("glycoshepherd.")
         if params.get("opair.run-opair") != "true":
             inactive_prefixes.append("opair.")
         if params.get("mbg.run-mbg") != "true":
             inactive_prefixes.append("mbg.")
-        if not (params.get("quantitation.run-label-free-quant") == "true" and params.get("ionquant.run-ionquant") == "true"):
-            inactive_prefixes.append("ionquant.")
-        if not (params.get("quantitation.run-label-free-quant") == "true" and params.get("freequant.run-freequant") == "true"):
-            inactive_prefixes.append("freequant.")
-        if params.get("tmtintegrator.run-tmtintegrator") != "true":
-            inactive_prefixes.append("tmtintegrator.")
         if params.get("speclibgen.run-speclibgen") != "true":
             inactive_prefixes.append("speclibgen.")
-        if params.get("diann.run-dia-nn") != "true":
+        if params.get("transfer-learning.run-transfer-learning") != "true":
+            inactive_prefixes.append("transfer-learning.")
+        if params.get("pred-spec-lib.run-pred-spec-lib") != "true":
+            inactive_prefixes.append("pred-spec-lib.")
+        if params.get("quantitation.run-label-free-quant") != "true":
+            inactive_prefixes.append("ionquant.")
+        if params.get("tmtintegrator.run-tmtintegrator") != "true":
+            inactive_prefixes.append("tmtintegrator.")
+        if params.get("dia.run-dia-quant") != "true":
+            inactive_prefixes.extend(["fragdia.", "diann."])
+        elif params.get("diann.run-diann") == "true":
+            inactive_prefixes.append("fragdia.")
+        else:
             inactive_prefixes.append("diann.")
         if params.get("skyline.run-skyline") != "true":
             inactive_prefixes.append("skyline.")
-        if params.get("transfer-learning.run-transfer-learning") != "true":
-            inactive_prefixes.append("transfer-learning.")
+        if params.get("glycoreporter.run-glycoreporter") != "true":
+            inactive_prefixes.append("glycoreporter.")
+        if params.get("fpopreporter.run-fpopreporter") != "true":
+            inactive_prefixes.append("fpopreporter.")
+        if params.get("ptmshepherd.run-shepherd") != "true":
+            inactive_prefixes.append("ptmshepherd.")
         if params.get("saintexpress.run-saint-express") != "true":
             inactive_prefixes.append("saintexpress.")
-        if params.get("fpop.fragpipe.fpop.run-fpop") != "true" and params.get("fpop.coadaptr.fpop.run-fpop-coadaptr") != "true":
-            inactive_prefixes.append("fpop.")
 
         grouped: dict[str, list[ConfiguredParamHighlight]] = {}
         schema_by_key = {s.key: s for s in self.schema}
 
         for key in sorted(params.keys()):
-            if key.startswith(("workflow.saved-with-ver", "workflow.description", "database.db-path", "workflow.ram", "workflow.threads")):
+            if key.startswith(
+                (
+                    "workflow.saved-with-ver",
+                    "workflow.description",
+                    "database.db-path",
+                    "workflow.ram",
+                    "workflow.threads",
+                )
+            ):
                 continue
             if any(key.startswith(pref) for pref in inactive_prefixes):
                 continue

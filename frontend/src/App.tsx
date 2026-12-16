@@ -12,17 +12,16 @@ import {
 } from 'lucide-react';
 import { api, downloadTextFile } from './api';
 import {
-  BatchTabView,
   ConfigTabView,
   DatabaseTabView,
+  DeNovoTabView,
   DiaPseudoMs2TabView,
+  DownstreamTabView,
   GenericSchemaTabView,
   GlycoTabView,
-  PtmsTabView,
-  QuantDiaTabView,
-  QuantIsobaricTabView,
-  QuantMs1TabView,
-  SpecLibTabView,
+  LibraryBuilderTabView,
+  QuantTabView,
+  SpecialReportsTabView,
   ValidationTabView,
 } from './components/DomainTabsViews';
 import { TabMsfraggerView } from './components/TabMsfraggerView';
@@ -73,7 +72,7 @@ function buildDefaultTmtAnnotations(
   }
   const plexKey = params['tmtintegrator.channel_num'] || 'TMT-16';
   const chList = (quantLabels[plexKey] || quantLabels['TMT-16'])?.channels ?? [];
-  const refTag = params['tmtintegrator.ref_tag'] || 'Bridge';
+  const refTag = params['tmtintegrator.ref_tag'] ?? 'Bridge';
   const exps = Array.from(new Set(manifest.map((m) => m.experiment || 'Plex1')));
   const targetExps = exps.length > 0 ? exps : ['Plex1'];
   return targetExps.map((exp) => ({
@@ -81,56 +80,62 @@ function buildDefaultTmtAnnotations(
     rows: chList.map((ch, idx) => ({
       channel: ch,
       sample:
-        idx === chList.length - 1
+        idx === chList.length - 1 && refTag
           ? `${refTag}_${exp}`
           : `${exp}_Sample_${String(idx + 1).padStart(2, '0')}`,
     })),
   }));
 }
 
-function isTabActiveInWorkflow(tabId: string, params: Record<string, string>): boolean {
+function isTabActiveInWorkflow(
+  tabId: string,
+  params: Record<string, string>,
+  manifest: ManifestRow[]
+): boolean {
+  const hasBrukerDia = manifest.some(
+    (r) =>
+      r.path.toLowerCase().endsWith('.d') &&
+      ['DIA', 'GPF-DIA', 'DIA-LIB'].includes((r.dataType || '').toUpperCase())
+  );
   switch (tabId) {
     case 'dia-pseudo-ms2':
-      return (
-        params['diaumpire.run-diaumpire'] === 'true' ||
-        params['diatracer.run-diatracer'] === 'true'
-      );
+      return params['diaumpire.run-diaumpire'] === 'true' || hasBrukerDia;
     case 'database':
-      return Boolean((params['database.db-path'] || '').trim());
+      return Boolean((params['database.db-path'] || '').trim()) || params['fragmeta.run-fragmeta'] === 'true';
     case 'msfragger':
-      return params['msfragger.run-msfragger'] !== 'false';
+      return params['msfragger.run-msfragger'] === 'true';
     case 'validation':
-      return params['run-validation-tab'] !== 'false';
-    case 'ptms':
-      return params['ptmshepherd.run-shepherd'] === 'true';
+      return params['run-validation-tab'] === 'true';
+    case 'denovo':
+      return params['fragnovo.run-fragnovo'] === 'true';
     case 'glyco':
       return (
-        params['ptmshepherd.run_glyco_mode'] === 'true' ||
+        params['glycoshepherd.run-glycoshepherd'] === 'true' ||
         params['opair.run-opair'] === 'true' ||
         params['mbg.run-mbg'] === 'true'
       );
-    case 'quant-ms1':
+    case 'library-builder':
       return (
-        params['quantitation.run-label-free-quant'] === 'true' &&
-        (params['ionquant.run-ionquant'] === 'true' ||
-          params['freequant.run-freequant'] === 'true')
+        params['speclibgen.run-speclibgen'] === 'true' ||
+        params['transfer-learning.run-transfer-learning'] === 'true' ||
+        params['pred-spec-lib.run-pred-spec-lib'] === 'true'
       );
-    case 'quant-isobaric':
-      return params['tmtintegrator.run-tmtintegrator'] === 'true';
-    case 'speclib':
-      return params['speclibgen.run-speclibgen'] === 'true';
-    case 'transfer-learning':
-      return params['transfer-learning.run-transfer-learning'] === 'true';
-    case 'quant-dia':
-      return params['diann.run-dia-nn'] === 'true';
+    case 'quant':
+      return (
+        params['quantitation.run-label-free-quant'] === 'true' ||
+        params['tmtintegrator.run-tmtintegrator'] === 'true' ||
+        params['dia.run-dia-quant'] === 'true'
+      );
     case 'skyline':
       return params['skyline.run-skyline'] === 'true';
-    case 'downstream':
+    case 'special-reports':
       return (
-        params['saintexpress.run-saint-express'] === 'true' ||
-        params['fpop.fragpipe.fpop.run-fpop'] === 'true' ||
-        params['fpop.coadaptr.fpop.run-fpop-coadaptr'] === 'true'
+        params['glycoreporter.run-glycoreporter'] === 'true' ||
+        params['fpopreporter.run-fpopreporter'] === 'true' ||
+        params['ptmshepherd.run-shepherd'] === 'true'
       );
+    case 'downstream':
+      return params['saintexpress.run-saint-express'] === 'true';
     default:
       return false;
   }
@@ -156,7 +161,7 @@ export const App: React.FC = () => {
   const [preparedFastas, setPreparedFastas] = useState<PreparedFastaInfo[]>([]);
   const [workunits, setWorkunits] = useState<BfabricWorkunitRecord[]>([]);
 
-  // Active FragPipe Workflow State
+  // Active FragPipe v25.0 Workflow State
   const [currentPreset, setCurrentPreset] = useState<string>('LFQ-MBR');
   const [presetLoading, setPresetLoading] = useState<boolean>(false);
   const [cleanDescription, setCleanDescription] = useState<string>('');
@@ -176,6 +181,7 @@ export const App: React.FC = () => {
   const [ramGb, setRamGb] = useState<number>(32);
   const [jobName, setJobName] = useState<string>('FGCZ_p32410_Analysis');
   const [dryRun, setDryRun] = useState<boolean>(false);
+  const [resume, setResume] = useState<boolean>(false);
   const [executionMode, setExecutionMode] = useState<string>('simulate');
   const [autoStageBfabric, setAutoStageBfabric] = useState<boolean>(true);
   const [preview, setPreview] = useState<ExecutionPlanPreview | null>(null);
@@ -219,15 +225,6 @@ export const App: React.FC = () => {
         ...detail.params,
         'database.db-path': detail.params['database.db-path'] || keepDbPath,
       };
-      if (detail.recommendedImMs) {
-        nextParams['workflow.input.data-type.im-ms'] = 'true';
-        nextParams['workflow.input.data-type.regular-ms'] = 'false';
-      } else {
-        nextParams['workflow.input.data-type.im-ms'] =
-          detail.params['workflow.input.data-type.im-ms'] ?? 'false';
-        nextParams['workflow.input.data-type.regular-ms'] =
-          detail.params['workflow.input.data-type.regular-ms'] ?? 'true';
-      }
 
       const baselineParams = {
         ...nextParams,
@@ -249,7 +246,7 @@ export const App: React.FC = () => {
         const totalConfigured = detail.configuredGroups.reduce((a, g) => a + g.items.length, 0);
         const tabNames = detail.configuredGroups.map((g) => g.tab_title).join(', ');
         setPresetToast(
-          `Applied workflow "${detail.name}" — configured ${totalConfigured} parameters across ${detail.configuredGroups.length} tabs (${tabNames}).`
+          `Applied FragPipe v25.0 workflow "${detail.name}" — configured ${totalConfigured} parameters across ${detail.configuredGroups.length} tabs (${tabNames}).`
         );
         if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
         toastTimerRef.current = window.setTimeout(() => setPresetToast(null), 5000);
@@ -381,6 +378,7 @@ export const App: React.FC = () => {
         threads,
         ramGb,
         dryRun,
+        resume,
         executionMode,
         containerId,
       });
@@ -398,6 +396,7 @@ export const App: React.FC = () => {
     threads,
     ramGb,
     dryRun,
+    resume,
     executionMode,
     containerId,
   ]);
@@ -408,7 +407,17 @@ export const App: React.FC = () => {
       refreshExecutionPreview();
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [activeTab, currentPreset, manifest.length, dryRun, threads, ramGb, schema, refreshExecutionPreview]);
+  }, [
+    activeTab,
+    currentPreset,
+    manifest.length,
+    dryRun,
+    resume,
+    threads,
+    ramGb,
+    schema,
+    refreshExecutionPreview,
+  ]);
 
   const handleParamChange = useCallback((key: string, value: string) => {
     setParams((prev) => ({ ...prev, [key]: value }));
@@ -469,6 +478,7 @@ export const App: React.FC = () => {
       threads,
       ramGb,
       dryRun,
+      resume,
       executionMode,
       autoStageBfabric,
       containerId,
@@ -516,7 +526,7 @@ export const App: React.FC = () => {
         <div className="flex items-center gap-3 rounded-xl bg-white px-6 py-4 shadow-sm">
           <FlaskConical className="h-5 w-5 animate-spin text-teal-600" />
           <span className="text-sm font-semibold text-slate-700">
-            Loading FragPipe v24.0 Web Engine & 78 Workflow Presets...
+            Loading FragPipe v25.0 Web Engine & 74 Official Workflow Presets...
           </span>
         </div>
       </div>
@@ -535,7 +545,7 @@ export const App: React.FC = () => {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-sm font-bold tracking-tight text-white">
-                  FragPipe Web <span className="font-normal text-teal-300">v24.0</span>
+                  FragPipe Web <span className="font-normal text-teal-300">v25.0</span>
                 </h1>
                 <span className="rounded bg-teal-500/25 px-2 py-0.5 font-mono text-[11px] font-bold text-teal-200 ring-1 ring-teal-400/40">
                   {currentPreset}
@@ -601,12 +611,12 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        {/* 17 FragPipe Swing Tabs Navigation Bar */}
+        {/* 14 Consolidated FragPipe v25.0 Tabs Navigation Bar */}
         <nav className="border-t border-slate-800 bg-slate-800/70">
           <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-0.5 px-3 pt-1.5">
             {schema.tabs.map((tab) => {
               const isSelected = activeTab === tab.id;
-              const moduleOn = isTabActiveInWorkflow(tab.id, mergedParams);
+              const moduleOn = isTabActiveInWorkflow(tab.id, mergedParams, manifest);
               return (
                 <button
                   key={tab.id}
@@ -630,7 +640,7 @@ export const App: React.FC = () => {
                       }`}
                     />
                   )}
-                  {tab.id === 'batch' && jobs.length > 0 && (
+                  {tab.id === 'run' && jobs.length > 0 && (
                     <span className="rounded-full bg-indigo-500 px-1.5 text-[10px] text-white">
                       {jobs.length}
                     </span>
@@ -661,7 +671,7 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Main Tab Body */}
+      {/* Main Tab Body (14 FragPipe v25.0 Tabs) */}
       <main className="mx-auto max-w-[1600px] p-4">
         {activeTab === 'config' && <ConfigTabView runtime={runtime} />}
 
@@ -755,11 +765,12 @@ export const App: React.FC = () => {
           />
         )}
 
-        {activeTab === 'ptms' && (
-          <PtmsTabView
+        {activeTab === 'denovo' && (
+          <DeNovoTabView
             params={params}
             basePresetParams={basePresetParams}
             onParamChange={handleParamChange}
+            onBatchParamsChange={handleBatchParamsChange}
             schemaParams={schema.parameters}
           />
         )}
@@ -773,21 +784,22 @@ export const App: React.FC = () => {
           />
         )}
 
-        {activeTab === 'quant-ms1' && (
-          <QuantMs1TabView
+        {activeTab === 'library-builder' && (
+          <LibraryBuilderTabView
             params={params}
             basePresetParams={basePresetParams}
             onParamChange={handleParamChange}
-            onBatchParamsChange={handleBatchParamsChange}
             schemaParams={schema.parameters}
           />
         )}
 
-        {activeTab === 'quant-isobaric' && (
-          <QuantIsobaricTabView
+        {activeTab === 'quant' && (
+          <QuantTabView
+            currentPreset={currentPreset}
             params={params}
             basePresetParams={basePresetParams}
             onParamChange={handleParamChange}
+            onBatchParamsChange={handleBatchParamsChange}
             quantLabels={schema.quantLabels}
             manifest={manifest}
             tmtAnnotations={tmtAnnotations}
@@ -796,46 +808,26 @@ export const App: React.FC = () => {
           />
         )}
 
-        {activeTab === 'speclib' && (
-          <SpecLibTabView
-            params={params}
-            basePresetParams={basePresetParams}
-            onParamChange={handleParamChange}
-            schemaParams={schema.parameters}
-          />
-        )}
-
-        {activeTab === 'transfer-learning' && (
-          <GenericSchemaTabView
-            tabId="transfer-learning"
-            title="Transfer Learning & Fine-Tuned Deep Models"
-            subtitle="Configure AlphaPeptDeep / Koina fine-tuning for project-specific RT, MS2, and CCS prediction."
-            masterToggleKey="transfer-learning.run-transfer-learning"
-            params={params}
-            basePresetParams={basePresetParams}
-            onParamChange={handleParamChange}
-            schemaParams={schema.parameters}
-          />
-        )}
-
-        {activeTab === 'quant-dia' && (
-          <QuantDiaTabView
-            params={params}
-            basePresetParams={basePresetParams}
-            onParamChange={handleParamChange}
-            schemaParams={schema.parameters}
-          />
-        )}
-
         {activeTab === 'skyline' && (
           <GenericSchemaTabView
             tabId="skyline"
-            title="Skyline Document Generation"
-            subtitle="Configure Skyline / Skyline-Daily spectral library and transition document export."
+            title="Skyline Document Generation & FragReporter"
+            subtitle="Configure Skyline / Skyline-Daily spectral library, transition document export, and FragReporter reports."
             masterToggleKey="skyline.run-skyline"
             params={params}
             basePresetParams={basePresetParams}
             onParamChange={handleParamChange}
+            schemaParams={schema.parameters}
+          />
+        )}
+
+        {activeTab === 'special-reports' && (
+          <SpecialReportsTabView
+            currentPreset={currentPreset}
+            params={params}
+            basePresetParams={basePresetParams}
+            onParamChange={handleParamChange}
+            onBatchParamsChange={handleBatchParamsChange}
             schemaParams={schema.parameters}
           />
         )}
@@ -853,6 +845,8 @@ export const App: React.FC = () => {
             onRefreshPreview={refreshExecutionPreview}
             dryRun={dryRun}
             onDryRunChange={setDryRun}
+            resume={resume}
+            onResumeChange={setResume}
             executionMode={executionMode}
             onExecutionModeChange={setExecutionMode}
             autoStageBfabric={autoStageBfabric}
@@ -860,6 +854,12 @@ export const App: React.FC = () => {
             onRunJob={handleRunJob}
             onCancelJob={handleCancelJob}
             activeJob={activeJob}
+            jobs={jobs}
+            workunits={workunits}
+            onSelectJob={(job) => {
+              setActiveJob(job);
+              setLiveLogs(job.log_lines);
+            }}
             liveLogs={liveLogs}
             containerId={containerId}
             onManualStageBfabric={handleManualStageBfabric}
@@ -867,24 +867,8 @@ export const App: React.FC = () => {
           />
         )}
 
-        {activeTab === 'batch' && (
-          <BatchTabView
-            jobs={jobs}
-            workunits={workunits}
-            onSelectJob={(job) => {
-              setActiveJob(job);
-              setLiveLogs(job.log_lines);
-              setActiveTab('run');
-            }}
-          />
-        )}
-
         {activeTab === 'downstream' && (
-          <GenericSchemaTabView
-            tabId="downstream"
-            title="Downstream Analysis (SAINTexpress, FPOP & FragPipe-Analyst)"
-            subtitle="Configure SAINTexpress interactome scoring and FPOP radical footprinting quantification."
-            masterToggleKey="saintexpress.run-saint-express"
+          <DownstreamTabView
             params={params}
             basePresetParams={basePresetParams}
             onParamChange={handleParamChange}
@@ -902,13 +886,13 @@ export const App: React.FC = () => {
               Preset: {currentPreset}
             </span>
             <span>•</span>
-            <span>{schema.parameters.length} indexed FragPipe v24.0 keys</span>
+            <span>{schema.parameters.length} indexed FragPipe v25.0 keys</span>
             <span>•</span>
             <span>FASTA: {params['database.db-path'] || '(unset)'}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <Activity className="h-3.5 w-3.5 text-emerald-600" />
-            <span>Engine: Python FastAPI + Headless FragPipe Docker Worker</span>
+            <span>Engine: Python FastAPI + Headless FragPipe v25.0 Docker Worker</span>
           </div>
         </div>
       </footer>

@@ -1,15 +1,14 @@
-"""FragPipe Headless Docker & Async Job Execution Engine.
+"""FragPipe v25.0 Headless Docker & Async Job Execution Engine.
 
-Writes authentic FragPipe v24.0 job bundles:
+Writes authentic FragPipe v25.0 job bundles:
   - fragpipe.workflow
   - fragpipe-files.fp-manifest
-  - <experiment>/annotation.txt (for TMT / iTRAQ workflows)
+  - <experiment>/annotation.txt (for TMT / iTRAQ / Hyperplex workflows)
 
 Executes via:
-  - 'docker': Official / FGCZ FragPipe headless Linux container (`fragpipe --headless ...`)
-  - 'local': Local `fragpipe` binary if FRAGPIPE_BIN is configured
+  - 'docker': Official / FGCZ FragPipe v25.0 headless Linux container (`fragpipe --headless ...`)
   - 'simulate': High-fidelity DAG simulator (writes real .workflow & .fp-manifest files,
-    streams authentic FragPipe console logs over SSE, generates representative TSV outputs,
+    streams authentic FragPipe v25.0 console logs over SSE, generates representative TSV/report outputs,
     and triggers B-Fabric Workunit/Resource staging)
 """
 
@@ -45,12 +44,15 @@ DEFAULT_JOBS_ROOT = Path(
         str(Path(__file__).resolve().parent.parent.parent / "jobs_workspace"),
     )
 )
-DEFAULT_DOCKER_IMAGE = os.environ.get("FRAGPIPE_DOCKER_IMAGE", "fgcz/fragpipe-headless:24.0")
+DEFAULT_DOCKER_IMAGE = os.environ.get("FRAGPIPE_DOCKER_IMAGE", "fgcz/fragpipe-headless:25.0")
 DEFAULT_FRAGPIPE_BIN_IN_CONTAINER = os.environ.get(
     "FRAGPIPE_CONTAINER_BIN",
     "/fragpipe_bin/current/bin/fragpipe",
 )
-DEFAULT_TOOLS_FOLDER = os.environ.get("FRAGPIPE_TOOLS_FOLDER", "/opt/fragpipe_tools")
+# Note: FragPipe v25.0 bundles MSFragger 4.5, IonQuant 1.17.3, diaTracer 3.1.5, FragDIA, FragCast & FragNovo
+# directly inside FragPipe-25.0-linux.zip and ignores --config-tools-folder (Fragpipe.java:166).
+# External DIA-NN (optional) can be mounted at /opt/diann and set via diann.executable-path.
+DEFAULT_TOOLS_FOLDER = os.environ.get("FRAGPIPE_TOOLS_FOLDER", "/opt/diann")
 DEFAULT_DATA_MOUNT = os.environ.get("FRAGPIPE_DATA_MOUNT", "/data")
 DEFAULT_DB_MOUNT = os.environ.get("FRAGPIPE_DB_MOUNT", "/databases")
 
@@ -64,6 +66,7 @@ class JobSubmissionRequest(BaseModel):
     threads: int = 16
     ram_gb: int = Field(32, alias="ramGb")
     dry_run: bool = Field(False, alias="dryRun")
+    resume: bool = Field(False, alias="resume")
     execution_mode: str = Field("auto", alias="executionMode")  # "auto" | "docker" | "simulate"
     auto_stage_bfabric: bool = Field(True, alias="autoStageBfabric")
     container_id: int = Field(32410, alias="containerId")
@@ -85,6 +88,7 @@ class JobStatusRecord(BaseModel):
     status: str  # "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED"
     execution_mode: str
     dry_run: bool
+    resume: bool = False
     container_id: int
     threads: int
     ram_gb: int
@@ -104,9 +108,10 @@ def build_cli_commands(
     threads: int,
     ram_gb: int,
     dry_run: bool,
+    resume: bool = False,
     docker_image: str = DEFAULT_DOCKER_IMAGE,
 ) -> tuple[str, str]:
-    """Construct both the bare `fragpipe --headless` CLI and the `docker run` wrapper."""
+    """Construct both the bare `fragpipe --headless` CLI and the `docker run` wrapper for v25.0."""
     headless_parts = [
         DEFAULT_FRAGPIPE_BIN_IN_CONTAINER,
         "--headless",
@@ -120,44 +125,25 @@ def build_cli_commands(
         str(threads),
         "--ram",
         str(ram_gb),
-        "--config-tools-folder",
-        DEFAULT_TOOLS_FOLDER,
     ]
+    if resume:
+        headless_parts.append("--resume")
     if dry_run:
         headless_parts.append("--dry-run")
     headless_cli = " ".join(shlex.quote(p) for p in headless_parts)
 
-    docker_parts = [
-        "docker",
-        "run",
-        "--rm",
-        "--platform",
-        "linux/amd64",
-        "-v",
-        f"{job_dir}:/job",
-        "-v",
-        f"{DEFAULT_DATA_MOUNT}:/data:ro",
-        "-v",
-        f"{DEFAULT_DB_MOUNT}:/databases:ro",
-        "-v",
-        f"{DEFAULT_DB_WORKSPACE}:{DEFAULT_DB_WORKSPACE}:ro",
-        "-v",
-        f"{DEFAULT_TOOLS_FOLDER}:{DEFAULT_TOOLS_FOLDER}:ro",
-        docker_image,
-        *headless_parts,
+    docker_lines = [
+        "docker run --rm --platform linux/amd64",
+        f"-v {shlex.quote(str(job_dir))}:/job",
+        f"-v {shlex.quote(DEFAULT_DATA_MOUNT)}:/data:ro",
+        f"-v {shlex.quote(DEFAULT_DB_MOUNT)}:/databases:ro",
+        f"-v {shlex.quote(str(DEFAULT_DB_WORKSPACE))}:{shlex.quote(str(DEFAULT_DB_WORKSPACE))}:ro",
     ]
-    docker_cli = " \\\n  ".join(
-        [
-            "docker run --rm --platform linux/amd64",
-            f"-v {shlex.quote(str(job_dir))}:/job",
-            f"-v {shlex.quote(DEFAULT_DATA_MOUNT)}:/data:ro",
-            f"-v {shlex.quote(DEFAULT_DB_MOUNT)}:/databases:ro",
-            f"-v {shlex.quote(str(DEFAULT_DB_WORKSPACE))}:{shlex.quote(str(DEFAULT_DB_WORKSPACE))}:ro",
-            f"-v {shlex.quote(DEFAULT_TOOLS_FOLDER)}:{shlex.quote(DEFAULT_TOOLS_FOLDER)}:ro",
-            shlex.quote(docker_image),
-            headless_cli,
-        ]
-    )
+    if DEFAULT_TOOLS_FOLDER:
+        docker_lines.append(f"-v {shlex.quote(DEFAULT_TOOLS_FOLDER)}:{shlex.quote(DEFAULT_TOOLS_FOLDER)}:ro")
+    docker_lines.append(shlex.quote(docker_image))
+    docker_lines.append(headless_cli)
+    docker_cli = " \\\n  ".join(docker_lines)
     return headless_cli, docker_cli
 
 
@@ -172,7 +158,7 @@ def build_execution_preview(req: JobSubmissionRequest) -> ExecutionPlanPreview:
 
     preview_dir = DEFAULT_JOBS_ROOT / "preview_job"
     headless_cli, docker_cli = build_cli_commands(
-        preview_dir, req.threads, req.ram_gb, req.dry_run
+        preview_dir, req.threads, req.ram_gb, req.dry_run, resume=req.resume
     )
     active_tools = detect_active_tools(str_params)
     dag_steps = build_pipeline_dag_preview(
@@ -193,11 +179,11 @@ def build_execution_preview(req: JobSubmissionRequest) -> ExecutionPlanPreview:
 
 
 def detect_runtime_info() -> dict[str, Any]:
-    """Inspect host Docker / FragPipe capabilities for the Config tab."""
+    """Inspect host Docker / FragPipe v25.0 capabilities for the Config tab (6 core engine tiles + supporting tools)."""
     docker_bin = shutil.which("docker")
     local_fp = os.environ.get("FRAGPIPE_LOCAL_BIN") or shutil.which("fragpipe")
     return {
-        "fragpipe_target_version": "24.0",
+        "fragpipe_target_version": "25.0",
         "docker_cli_found": docker_bin is not None,
         "docker_bin_path": docker_bin or "not found in PATH",
         "docker_image": DEFAULT_DOCKER_IMAGE,
@@ -208,19 +194,75 @@ def detect_runtime_info() -> dict[str, Any]:
         "local_fragpipe_bin": local_fp,
         "bfabric_mode": BFABRIC_BRIDGE.mode,
         "bfabric_url": BFABRIC_BRIDGE.bfabric_url,
+        "engine_tiles": [
+            {
+                "name": "MSFragger",
+                "key": "msfragger",
+                "version": "4.5",
+                "kind": "Java 17 (.jar)",
+                "description": "Ultrafast closed, open, mass-offset, glyco, and DIA database search (includes open-search artifact removal).",
+                "url": "https://msfragger.nesvilab.org/",
+            },
+            {
+                "name": "diaTracer",
+                "key": "diatracer",
+                "version": "3.1.5",
+                "kind": "Rust Native Binary",
+                "description": "5x-faster Rust DIA / diaPASEF 3D feature extraction & pseudo-MS/MS generation.",
+                "url": "https://diatracer.nesvilab.org/",
+            },
+            {
+                "name": "FragCast",
+                "key": "fragcast",
+                "version": "0.11.1",
+                "kind": "Rust CPU Deep Learning",
+                "description": "CPU prediction & fine-tuning of RT, ion mobility (1/K0), and MS2 spectra (no GPU or Python needed).",
+                "url": "https://fragpipe.nesvilab.org/",
+            },
+            {
+                "name": "IonQuant",
+                "key": "ionquant",
+                "version": "1.17.3",
+                "kind": "Java 17 (.jar)",
+                "description": "DDA MS1 label-free (MBR), SILAC/MS1-labeling, and isobaric/hyperplexed quantification.",
+                "url": "https://ionquant.nesvilab.org/",
+            },
+            {
+                "name": "FragDIA",
+                "key": "fragdia",
+                "version": "0.13.0",
+                "kind": "Rust Native Binary",
+                "description": "Default peptide-centric DIA search, two-pass refinement, PTM localization & multiplexed DIA engine.",
+                "url": "https://fragpipe.nesvilab.org/",
+            },
+            {
+                "name": "FragNovo",
+                "key": "fragnovo",
+                "version": "0.10.0",
+                "kind": "Rust CPU De Novo + Models",
+                "description": "CPU de novo peptide sequencing with 6 pretrained models and LoRA fine-tuning.",
+                "url": "https://fragpipe.nesvilab.org/",
+            },
+        ],
         "bundled_tools": [
-            {"name": "MSFragger", "version": "4.2", "kind": "Java (.jar)", "license": "Academic/Commercial mount (/opt/fragpipe_tools)"},
-            {"name": "IonQuant", "version": "1.11.9", "kind": "Java (.jar)", "license": "Academic/Commercial mount (/opt/fragpipe_tools)"},
-            {"name": "diaTracer", "version": "1.2.2", "kind": "Java (.jar)", "license": "Academic/Commercial mount (/opt/fragpipe_tools)"},
-            {"name": "MSBooster", "version": "1.4.14", "kind": "Java (.jar)", "license": "Bundled in FragPipe"},
-            {"name": "Philosopher", "version": "5.1.1", "kind": "Go Binary", "license": "Bundled (GPLv3)"},
+            {"name": "MSFragger", "version": "4.5", "kind": "Java (.jar)", "license": "Bundled in FragPipe 25.0 (fragpipe.info)"},
+            {"name": "FragDIA", "version": "0.13.0", "kind": "Rust Binary", "license": "Bundled in FragPipe 25.0"},
+            {"name": "FragCast", "version": "0.11.1", "kind": "Rust Binary", "license": "Bundled in FragPipe 25.0 (CPU-native, no Python)"},
+            {"name": "FragNovo + Models", "version": "0.10.0 / 2026-12", "kind": "Rust Binary", "license": "Bundled in FragPipe 25.0"},
+            {"name": "IonQuant", "version": "1.17.3", "kind": "Java (.jar)", "license": "Bundled in FragPipe 25.0"},
+            {"name": "diaTracer", "version": "3.1.5", "kind": "Rust Binary", "license": "Bundled in FragPipe 25.0"},
+            {"name": "MSBooster", "version": "1.18.0", "kind": "Java (.jar)", "license": "Bundled (Apache 2.0)"},
+            {"name": "Philosopher", "version": "5.2.0-RC6", "kind": "Go Binary", "license": "Bundled (GPLv3)"},
+            {"name": "PTMProphet-rs", "version": "0.2.3", "kind": "Rust Binary", "license": "Bundled (40x faster PTM localization)"},
+            {"name": "FragSpecLib", "version": "0.8.1", "kind": "Rust Binary", "license": "Bundled (26x faster Parquet library builder)"},
             {"name": "Percolator", "version": "3.7.1", "kind": "C++ Binary", "license": "Bundled (Apache 2.0)"},
-            {"name": "PTM-Shepherd", "version": "3.0.11", "kind": "Java (.jar)", "license": "Bundled in FragPipe"},
-            {"name": "TMT-Integrator", "version": "6.1.3", "kind": "Java (.jar)", "license": "Bundled in FragPipe"},
-            {"name": "Crystal-C", "version": "1.5.10", "kind": "Java (.jar)", "license": "Bundled in FragPipe"},
-            {"name": "DIA-Umpire SE", "version": "2.3.3", "kind": "Java (.jar)", "license": "Bundled in FragPipe"},
-            {"name": "EasyPQP / SpecLib", "version": "0.1.50", "kind": "Python 3.11", "license": "Bundled in Docker image"},
-            {"name": "DIA-NN", "version": "2.0", "kind": "C++ Binary", "license": "Mounted / Configured via --config-diann"},
+            {"name": "TMT-Integrator", "version": "6.4.2", "kind": "Java (.jar)", "license": "Bundled (supports Hyperplexing)"},
+            {"name": "PTM-Shepherd", "version": "3.2.1", "kind": "Java (.jar)", "license": "Bundled in FragPipe 25.0"},
+            {"name": "GlycoShepherd & GlycoReporter", "version": "0.3.3 / 0.3.2", "kind": "Java (.jar)", "license": "Bundled in FragPipe 25.0"},
+            {"name": "FPOP-Reporter & FragReporter", "version": "0.3.1 / 1.2.1", "kind": "Java (.jar)", "license": "Bundled in FragPipe 25.0"},
+            {"name": "FragMeta & FragDbSplitter", "version": "1.1.4 / 1.0.12", "kind": "Rust / Java", "license": "Bundled in FragPipe 25.0"},
+            {"name": "FragViz", "version": "0.6.10", "kind": "Rust Binary", "license": "Bundled (writes fragpipe-report.pdf)"},
+            {"name": "DIA-NN (Optional External)", "version": "1.8.2 - 2.7", "kind": "C++ Binary", "license": "Optional mount via diann.executable-path"},
         ],
     }
 
@@ -279,7 +321,6 @@ class JobManager:
 
         str_params = normalize_gui_invariants(req.params)
 
-        # Write authentic FragPipe .workflow, .fp-manifest, and optional TMT annotation.txt
         wf_path = job_dir / "fragpipe.workflow"
         manifest_path = job_dir / "fragpipe-files.fp-manifest"
         wf_path.write_text(
@@ -297,12 +338,11 @@ class JobManager:
                 )
 
         headless_cli, docker_cli = build_cli_commands(
-            job_dir, req.threads, req.ram_gb, req.dry_run
+            job_dir, req.threads, req.ram_gb, req.dry_run, resume=req.resume
         )
 
         mode = req.execution_mode
         if mode == "auto":
-            # Use simulation unless FRAGPIPE_ENABLE_DOCKER_EXEC=1 is explicitly enabled on compute host
             mode = "docker" if os.environ.get("FRAGPIPE_ENABLE_DOCKER_EXEC") == "1" else "simulate"
 
         record = JobStatusRecord(
@@ -312,6 +352,7 @@ class JobManager:
             status="QUEUED",
             execution_mode=mode,
             dry_run=req.dry_run,
+            resume=req.resume,
             container_id=req.container_id,
             threads=req.threads,
             ram_gb=req.ram_gb,
@@ -372,7 +413,6 @@ class JobManager:
             else:
                 await self._execute_simulation(job_id, req, str_params, job_dir, out_dir)
 
-            # Persist full console log into output/log_fragpipe.txt just like TabRun.saveLogToFile
             (out_dir / "log_fragpipe.txt").write_text(
                 "\n".join(job.log_lines) + "\n", encoding="utf-8"
             )
@@ -426,24 +466,28 @@ class JobManager:
             f"{DEFAULT_DB_MOUNT}:/databases:ro",
             "-v",
             f"{DEFAULT_DB_WORKSPACE}:{DEFAULT_DB_WORKSPACE}:ro",
-            "-v",
-            f"{DEFAULT_TOOLS_FOLDER}:{DEFAULT_TOOLS_FOLDER}:ro",
-            DEFAULT_DOCKER_IMAGE,
-            DEFAULT_FRAGPIPE_BIN_IN_CONTAINER,
-            "--headless",
-            "--workflow",
-            "/job/fragpipe.workflow",
-            "--manifest",
-            "/job/fragpipe-files.fp-manifest",
-            "--workdir",
-            "/job/output",
-            "--threads",
-            str(req.threads),
-            "--ram",
-            str(req.ram_gb),
-            "--config-tools-folder",
-            DEFAULT_TOOLS_FOLDER,
         ]
+        if DEFAULT_TOOLS_FOLDER:
+            cmd.extend(["-v", f"{DEFAULT_TOOLS_FOLDER}:{DEFAULT_TOOLS_FOLDER}:ro"])
+        cmd.extend(
+            [
+                DEFAULT_DOCKER_IMAGE,
+                DEFAULT_FRAGPIPE_BIN_IN_CONTAINER,
+                "--headless",
+                "--workflow",
+                "/job/fragpipe.workflow",
+                "--manifest",
+                "/job/fragpipe-files.fp-manifest",
+                "--workdir",
+                "/job/output",
+                "--threads",
+                str(req.threads),
+                "--ram",
+                str(req.ram_gb),
+            ]
+        )
+        if req.resume:
+            cmd.append("--resume")
         if req.dry_run:
             cmd.append("--dry-run")
 
@@ -478,11 +522,13 @@ class JobManager:
         steps = build_pipeline_dag_preview(
             str_params, req.manifest, req.threads, req.ram_gb, "/job/output"
         )
-        self._emit_log(job_id, "FragPipe v24.0 (Headless Container Engine — Simulation Mode)")
-        self._emit_log(job_id, "System OS: Linux 6.8 (Ubuntu 24.04 Container), Architecture: amd64")
-        self._emit_log(job_id, f"Java Info: OpenJDK 17.0.13, Max Memory: {req.ram_gb} GB, Threads: {req.threads}")
+        self._emit_log(job_id, "FragPipe v25.0 (Headless Container Engine — Simulation Mode)")
+        self._emit_log(job_id, "System OS: Linux 6.8 (Ubuntu 24.04 Container, glibc 2.39), Architecture: amd64")
+        self._emit_log(job_id, f"Java Info: OpenJDK 17.0.21, Max Memory: {req.ram_gb} GB, Threads: {req.threads}")
         self._emit_log(job_id, f"Loaded workflow: {job_dir / 'fragpipe.workflow'} (preset: {req.workflow_preset})")
         self._emit_log(job_id, f"Loaded manifest: {job_dir / 'fragpipe-files.fp-manifest'} ({len(req.manifest)} LC-MS runs)")
+        if req.resume:
+            self._emit_log(job_id, "Resume mode (--resume) enabled: completed steps in workdir will be skipped.")
         self._emit_log(job_id, f"{len(steps)} commands to execute:")
         for s in steps:
             self._emit_log(job_id, f"  [{s.step_number}] {s.tool}: {s.commandPreview}")
@@ -494,15 +540,14 @@ class JobManager:
             return
 
         for s in steps:
-            await asyncio.sleep(0.22)
+            await asyncio.sleep(0.18)
             ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
             self._emit_log(job_id, f"{ts} [INFO] - Executing {s.tool} ({s.summary})")
-            self._emit_log(job_id, f"  Workdir: /job/output")
+            self._emit_log(job_id, "  Workdir: /job/output")
             self._emit_log(job_id, f"  Cmd: {s.commandPreview}")
-            await asyncio.sleep(0.18)
+            await asyncio.sleep(0.14)
             self._emit_log(job_id, f"Process '{s.tool}' finished, exit code: 0")
 
-        # Write representative FragPipe TSV result tables for downstream inspection & B-Fabric staging
         exps = sorted({r.experiment or "exp1" for r in req.manifest}) or ["exp1"]
         int_headers = "\t".join(f"{e} Intensity" for e in exps)
         maxlfq_headers = "\t".join(f"{e} MaxLFQ Intensity" for e in exps)
@@ -528,14 +573,22 @@ class JobManager:
             encoding="utf-8",
         )
 
-        if str_params.get("diann.run-dia-nn") == "true":
-            diann_dir = out_dir / "diann-output"
-            diann_dir.mkdir(exist_ok=True)
-            (diann_dir / "report.pg_matrix.tsv").write_text(
-                "Protein.Group\tProtein.Ids\tProtein.Names\tGenes\t" + "\t".join(r.path for r in req.manifest) + "\n"
-                "P02768\tP02768\tALBU_HUMAN\tALB\t" + "\t".join("5120400" for _ in req.manifest) + "\n",
-                encoding="utf-8",
-            )
+        if str_params.get("dia.run-dia-quant") == "true":
+            dia_dir = out_dir / "dia-quant-output"
+            dia_dir.mkdir(exist_ok=True)
+            if str_params.get("diann.run-diann") == "true":
+                (dia_dir / "report.pg_matrix.tsv").write_text(
+                    "Protein.Group\tProtein.Ids\tProtein.Names\tGenes\t" + "\t".join(r.path for r in req.manifest) + "\n"
+                    "P02768\tP02768\tALBU_HUMAN\tALB\t" + "\t".join("5120400" for _ in req.manifest) + "\n",
+                    encoding="utf-8",
+                )
+            else:
+                (dia_dir / "fragdia_protein.tsv").write_text(
+                    f"Protein\tGene\tGlobal PG Q-value\t{int_headers}\n"
+                    f"sp|P02768|ALBU_HUMAN\tALB\t0.0001\t{sample_vals_1}\n"
+                    f"sp|P04406|G3P_HUMAN\tGAPDH\t0.0002\t{sample_vals_2}\n",
+                    encoding="utf-8",
+                )
 
         if str_params.get("tmtintegrator.run-tmtintegrator") == "true":
             tmt_dir = out_dir / "tmt-report"
@@ -544,6 +597,16 @@ class JobManager:
                 "Index\tNumberPSM\tProteinID\tMaxPepProb\tReferenceIntensity\tSample_1\tSample_2\n"
                 "ALB\t64\tP02768\t0.9999\t21.42\t21.38\t21.55\n"
                 "GAPDH\t31\tP04406\t0.9995\t19.84\t19.79\t20.11\n",
+                encoding="utf-8",
+            )
+
+        if str_params.get("fragnovo.run-fragnovo") == "true":
+            fn_dir = out_dir / "fragnovo"
+            fn_dir.mkdir(exist_ok=True)
+            (fn_dir / "denovo_candidates.tsv").write_text(
+                "Spectrum\tRank\tPredicted Peptide\tFragNovo Score\tDB vs FragNovo\n"
+                "run1.04120.04120.2\t1\tLVNEVTEFAK\t0.994\tagree\n"
+                "run1.10412.10412.2\t1\tVYLAENQPEK\t0.941\tdenovo_only\n",
                 encoding="utf-8",
             )
 

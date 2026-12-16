@@ -1,18 +1,20 @@
-# FragPipe-in-Browser (`fragpipe-web` for FGCZ B-Fabric)
+# FragPipe-in-Browser (`fragpipe-web` for FGCZ B-Fabric — FragPipe v25.0)
 
-A browser-native re-implementation of the **[Nesvilab FragPipe](https://github.com/Nesvilab/FragPipe) (v24.0)** graphical user interface built with **TypeScript (React 19 + Vite + Tailwind CSS)** and a **Python (FastAPI) workflow engine**, designed to run as an external LIMS web application inside **B-Fabric** at the Functional Genomics Center Zurich (FGCZ).
+A browser-native re-implementation of the **[Nesvilab FragPipe](https://github.com/Nesvilab/FragPipe) (v25.0)** graphical user interface built with **TypeScript (React 19 + Vite + Tailwind CSS)** and a **Python (FastAPI) workflow engine**, designed to run as an external LIMS web application inside **B-Fabric** at the Functional Genomics Center Zurich (FGCZ).
 
-Instead of requiring users to connect via Remote Desktop to a shared Windows server, scientists configure their proteomics search and quantification parameters directly in the browser with the **same 17-tab layout and 78 official workflow presets** as desktop FragPipe. The Python backend serializes FragPipe-compatible `fragpipe.workflow`, `fragpipe-files.fp-manifest`, and TMT `annotation.txt` files, executes **upstream `fragpipe --headless`** inside a Linux Docker container (invoking the exact Java/C++/Mono/.NET/Python tools), and stages the generated results back to **B-Fabric** as an MD5-verified Workunit.
+Instead of requiring users to connect via Remote Desktop to a shared Windows server, scientists configure their proteomics search, de novo sequencing, spectral library building, and quantification parameters directly in the browser with the **same consolidated 14-tab layout and 74 official v25.0 workflow presets** as desktop FragPipe v25.0. The Python backend serializes FragPipe-compatible `fragpipe.workflow`, `fragpipe-files.fp-manifest`, and TMT `annotation.txt` files, executes **upstream `fragpipe --headless`** inside a Linux Docker container (requiring **zero Python or Mono** in v25.0), and stages the generated results back to **B-Fabric** as an MD5-verified Workunit.
+
+> **Version note:** Commit tag `v0.1.0-fragpipe24` preserves the initial FragPipe v24.0 baseline; `main` targets **FragPipe v25.0** (with automatic migration when importing legacy v24 `.workflow` files).
 
 ---
 
 ## Table of Contents
 
-1. [Highlights](#highlights)
+1. [What's New in FragPipe v25.0 Support](#whats-new-in-fragpipe-v250-support)
 2. [Quickstart — Fire It Up in 1 Minute (Docker Compose)](#1-quickstart--fire-it-up-in-1-minute-docker-compose)
 3. [Quickstart — Local Development (Without Docker)](#2-quickstart--local-development-without-docker)
 4. [First Steps in the Browser UI](#3-first-steps-in-the-browser-ui)
-5. [Building the Headless FragPipe v24.0 Worker Image & Licensed Tools](#4-building-the-headless-fragpipe-v240-worker-image--licensed-tools)
+5. [Building the Headless FragPipe v25.0 Worker Image](#4-building-the-headless-fragpipe-v250-worker-image)
 6. [FGCZ Production Deployment & B-Fabric LIMS Integration](#5-fgcz-production-deployment--b-fabric-lims-integration)
 7. [Environment Variables Reference](#6-environment-variables-reference)
 8. [Automated Tests & GUI-vs-Docker Equivalence Verification](#7-automated-tests--gui-vs-docker-equivalence-verification)
@@ -20,19 +22,21 @@ Instead of requiring users to connect via Remote Desktop to a shared Windows ser
 
 ---
 
-## Highlights
+## What's New in FragPipe v25.0 Support
 
-- **All 17 FragPipe v24.0 GUI Tabs:** `Config`, `Workflow`, `DIA Pseudo MS2`, `Database`, `MSFragger`, `Validation`, `PTMs`, `Glyco`, `Quant (MS1)`, `Quant (Isobaric)`, `Spec Lib`, `Transfer Learning`, `Quant (DIA)`, `Skyline`, `Run`, `Batch`, and `Downstream`.
-- **78 Official FragPipe `.workflow` Presets & 414 Indexed Keys:** Selecting any preset (`LFQ-MBR`, `Basic-Search`, `DIA_SpecLib_Quant`, `DIA_SpecLib_Quant_diaPASEF`, `TMT10`, `TMT16`, `TMT35`, `Open`, `Mass-Offset-CommonPTMs`, `glyco-N-HCD`, `Nonspecific-HLA`, `FPOP`, etc.) immediately configures all workflow-dependent parameters across every tab, backed by lossless Java `.properties` round-trip tests.
+- **All 14 Consolidated FragPipe v25.0 GUI Tabs:**
+  `Config`, `Workflow`, `DIA Pseudo MS2`, `Database`, `MSFragger`, `Validation`, `De Novo`, `Glyco`, `Library Builder`, `Quant`, `Skyline`, `Special Reports`, `Run`, and `Downstream`.
+- **74 Official FragPipe v25.0 `.workflow` Presets & 500 Indexed Keys:**
+  Includes the new v25.0 DIA & HLA presets (`DIA-PredLib`, `DIA-EmpLib`, `DIA-EmpLib_Phospho`, `DIA-TL-PredLib_Phospho`, `DIA-EmpLib_Ubiq`, `MultiplexedDIA-EmpLib`, `MultiplexedDIA-TL-PredLib`, `Nonspecific-HLA_DIA`, `Nonspecific-HLA-denovo`, `TMT35-Astral-HR`, `HiP-Frag`, `chemprot-ABPP-*`, etc.), ordered identically to `TabWorkflow.orderBuiltInWorkflows()`.
+- **Full Coverage of New Native Rust / Java Engines in v25.0:**
+  - **FragDIA 0.13.0** (2-pass library refinement, hybrid MS1+MS2 quantification, and plexDIA for SILAC / mTRAQ / Dimethyl) alongside optional external **DIA-NN (1.8.2–2.7) + FragReporter 1.2.1**.
+  - **FragCast 0.11.1** (local Rust deep-learning RT / MS2 / IM predictor inside MSBooster 1.18, project-specific Transfer Learning, and whole-FASTA `.parquet` Predicted Library generation) + **FragSpecLib 0.8.1** (Rust replacement for Python EasyPQP).
+  - **FragNovo 0.10.0** (`De Novo` tab: CPU-native Transformer de novo sequencing, 6 pretrained DDA/DIA/PASEF/HLA models, LoRA fine-tuning, and `psm.tsv` merging).
+  - **PTMProphet-rs 0.2.3** (Rust site localization), **diaTracer 3.1.5** (5x faster Rust pseudo-MS2 automatically triggered on Bruker `.d` DIA files), **FragMeta 1.1.4** (Rust two-pass metaproteomics), **GlycoShepherd 0.3.3** + **GlycoReporter 0.3.2**, **FPOP-Reporter 0.3.1**, **MSFragger 4.5** + **FragDbSplitter 1.0.12**, **IonQuant 1.17.3**, **TMT-Integrator 6.4.2** (Orbitrap Astral `ZOOM-HR` & MS1+Isobaric **Hyperplexing**), **FragViz 0.6.10** (`fragpipe-report.pdf` & `.fragviz`), and **`--resume`** checkpoint recovery.
 - **FASTA Database Builder & UniProt Downloader (`Database` Tab):**
-  - Upload a **local FASTA file** (`.fasta`, `.fas`, `.fa`, `.gz`) or point to an existing server file, or
-  - Enter any **UniProt identifier** (Proteome ID like `UP000005640`, NCBI Taxonomy ID like `9606`, or Protein Accessions like `P02768,P04406`) to stream directly from UniProt (`Reviewed` / `Isoforms` toggles) and automatically append official Philosopher contaminants (`contam_` prefix: 118 cRAP or 381 Universal), optional Biognosys iRT, and exact reversed decoys (`rev_` prefix, `seq[::-1]`).
-- **Domain-Specific FragPipe Editors:**
-  - **LC-MS Manifest Builder (`.fp-manifest`)** with batch Experiment / Bioreplicate / DataType assignment (`DDA`, `DDA+`, `DIA`, `GPF-DIA`, `DIA-Quant`, `DIA-Lib`) and FragPipe path/character validation (`InputLcmsFile.java`).
-  - **MSFragger Variable & Fixed Modifications Tables** (`Mod.java` codec) + 22 official digestion enzymes (`enzyme-defs-supported.txt`) with auto-synced cleavage rules.
-  - **TMT / iTRAQ Channel Annotation Editor** (`QuantLabel.java`) generating `<experiment>/annotation.txt`.
-  - **Transparent Pipeline DAG & Live Console (`Run` Tab):** Real-time Server-Sent Events (SSE) log stream alongside a live preview of `fragpipe.workflow`, `fragpipe-files.fp-manifest`, `docker run` CLI, and underlying Java/CLI tool steps.
-- **B-Fabric LIMS Lifecycle:** Reads `?token=...&containerId=...` URL parameters, imports staged project LC-MS runs & FGCZ reference proteomes, and stages completed outputs back to B-Fabric as a Workunit + MD5-checksummed Resources (`bfabricPy` live hook + built-in mock mode for standalone exploration).
+  Upload a local FASTA (`.fasta`, `.fas`, `.fa`, `.gz`) or download directly by **UniProt Proteome ID** (`UP000005640`), **NCBI Taxonomy ID** (`9606`), or **Accessions** (`P02768,P04406`), automatically appending official Philosopher contaminants (`contam_` prefix: 118 cRAP or 381 Universal), Biognosys / Pierce iRT, and reversed decoys (`rev_` prefix).
+- **Simplified Linux Worker Container:**
+  Python and Mono are **no longer required** on Linux in FragPipe v25.0 — Thermo `.raw` (via RawFileReader 8.0.42) and Bruker `.d` files are read natively on Ubuntu 24.04 (`glibc >= 2.28`) with OpenJDK 17, and all 6 core engines (`MSFragger`, `IonQuant`, `diaTracer`, `FragDIA`, `FragCast`, `FragNovo`) come bundled inside `FragPipe-25.0-linux.zip`.
 
 ---
 
@@ -56,12 +60,12 @@ Then open **http://localhost:8000** in your browser.
 <summary><strong>Alternative: Build and run the web image with plain <code>docker</code> commands</strong></summary>
 
 ```bash
-docker build -f docker/Dockerfile.web -t fgcz/fragpipe-web:latest .
+docker build -f docker/Dockerfile.web -t fgcz/fragpipe-web:25.0 .
 
 docker run --rm -p 8000:8000 \
   -v "$(pwd)/jobs_workspace:/app/jobs_workspace" \
   -v "$(pwd)/databases_workspace:/app/databases_workspace" \
-  fgcz/fragpipe-web:latest
+  fgcz/fragpipe-web:25.0
 ```
 </details>
 
@@ -118,52 +122,43 @@ Open **http://localhost:5173**.
 ## 3. First Steps in the Browser UI
 
 1. **Choose a Workflow Preset (`Workflow` tab):**
-   Select any of the 78 official presets (e.g. `LFQ-MBR`, `DIA_SpecLib_Quant_diaPASEF`, `TMT16`, `Open`, `LFQ-phospho`). All parameters across all 17 tabs update immediately, and the **Configured Parameters by Tab** summary shows every tool and setting activated by that preset.
+   Select any of the 74 official FragPipe v25.0 presets (e.g. `LFQ-MBR`, `DIA-PredLib`, `DIA-EmpLib`, `TMT35-Astral-HR`, `Nonspecific-HLA-denovo`, `Open`, `LFQ-phospho`). All parameters across all 14 tabs update immediately, and the **Configured Parameters by Tab** summary shows every tool and setting activated by that preset.
 2. **Assign LC-MS Files (`Workflow` tab):**
-   Load staged B-Fabric project runs (or add custom container paths / import an existing `.fp-manifest`), then use **Consecutive** or **Set All** to assign Experiment names, Bioreplicates, and Data Types (`DDA`, `DIA`, etc.).
+   Load staged B-Fabric project runs (or add custom container paths / import an existing `.fp-manifest`), then use **Consecutive** or **Set All** to assign Experiment names, Bioreplicates, and Data Types (`DDA`, `DDA+`, `DIA`, `GPF-DIA`, `DIA-Quant`, `DIA-Lib`). Bruker `.d` files are detected automatically — no manual Regular MS / IM-MS toggle is needed in v25.0.
 3. **Select or Build a FASTA Database (`Database` tab):**
    - Pick a pre-staged FGCZ proteome, **or**
    - Upload a local `.fasta` / `.fasta.gz` file and click **Build Local FASTA with Decoys & Contaminants**, **or**
    - Pick a UniProt organism preset (e.g. `UP000005640` Human) or enter any Proteome ID / TaxID / Accession(s) and click **Download from UniProt & Add Decoys/Contaminants**.
 4. **Review & Execute (`Run` tab):**
-   Inspect the generated `fragpipe.workflow`, `fragpipe-files.fp-manifest`, `docker run` command, and step-by-step tool DAG. Click **Run FragPipe Workflow** to stream live logs and stage results back to B-Fabric (runs in simulation mode by default until `FRAGPIPE_ENABLE_DOCKER_EXEC=1` is enabled on a Docker host with the worker image below).
+   Inspect the generated `fragpipe.workflow`, `fragpipe-files.fp-manifest`, `docker run` command (with optional `--resume`), and step-by-step tool DAG. Click **Run FragPipe Workflow** to stream live logs, monitor the **Run Queue & Workunits** sub-tab, and stage results back to B-Fabric.
 
 ---
 
-## 4. Building the Headless FragPipe v24.0 Worker Image & Licensed Tools
+## 4. Building the Headless FragPipe v25.0 Worker Image
 
-To run real proteomics searches inside Docker (rather than simulation mode), build the Linux headless worker image (`fgcz/fragpipe-headless:24.0`) from the repository root:
+Starting in **FragPipe v25.0**, all 6 core engines (`MSFragger 4.5`, `IonQuant 1.17.3`, `diaTracer 3.1.5`, `FragDIA 0.13.0`, `FragCast 0.11.1`, and `FragNovo 0.10.0`) are **bundled directly inside `FragPipe-25.0-linux.zip`**, which is downloaded from **[fragpipe.info/fragpipe](https://fragpipe.info/fragpipe/)** after accepting the academic or institutional license.
+
+1. Download **`FragPipe-25.0-linux.zip`** from https://fragpipe.info/fragpipe/ into the root of this repository (`fragPipe_inBrowser/FragPipe-25.0-linux.zip`, ignored by `.gitignore`).
+2. Build the headless Linux worker image (`fgcz/fragpipe-headless:25.0`) using Docker BuildKit (no Mono or Python layers required!):
 
 ```bash
 docker build --platform linux/amd64 \
   -f docker/Dockerfile.fragpipe-worker \
-  -t fgcz/fragpipe-headless:24.0 .
+  -t fgcz/fragpipe-headless:25.0 .
 ```
 
-> **Apple Silicon (M1/M2/M3/M4) Note:** Upstream FragPipe Linux binaries (`philosopher`, `percolator`, `mono`) are x86-64 (`linux/amd64`). `Dockerfile.fragpipe-worker` pins `--platform=linux/amd64` automatically — ensure Rosetta x86-64 emulation is enabled in Docker Desktop on macOS, or build directly on your x86-64 Linux compute server.
+*(Alternatively, if FGCZ hosts the archive on an internal artifact server, build without a local file via `--build-arg FRAGPIPE_ZIP_URL=https://internal-mirror.fgcz.uzh.ch/FragPipe-25.0-linux.zip`.)*
+
+> **Apple Silicon (M1/M2/M3/M4) Note:** Upstream FragPipe Linux binaries (`philosopher`, `percolator`, `fragdia`, `fragcast`, `fragnovo`, `diatracer`) are x86-64 (`linux/amd64`). `Dockerfile.fragpipe-worker` pins `--platform=linux/amd64` automatically — ensure Rosetta x86-64 emulation is enabled in Docker Desktop on macOS, or build directly on your x86-64 Linux compute server.
 
 Verify the worker image:
 
 ```bash
-docker run --rm --platform linux/amd64 fgcz/fragpipe-headless:24.0 \
+docker run --rm --platform linux/amd64 fgcz/fragpipe-headless:25.0 \
   /fragpipe_bin/current/bin/fragpipe --headless --help
 ```
 
-### Provisioning Licensed External Tools (`MSFragger`, `IonQuant`, `diaTracer`, `DIA-NN`)
-
-Because **MSFragger**, **IonQuant**, and **diaTracer** require academic or commercial license acceptance from the University of Michigan, they are not bundled inside public FragPipe zip releases. Place the licensed tool folders on your Docker host (e.g., copied once from an existing FragPipe installation's `tools/` directory) under `/opt/fgcz/fragpipe_licensed_tools/`:
-
-```text
-/opt/fgcz/fragpipe_licensed_tools/
-├── MSFragger-4.2/
-│   └── MSFragger-4.2.jar
-├── IonQuant-1.11.9/
-│   └── IonQuant-1.11.9.jar
-└── diaTracer-1.2.2/
-    └── diaTracer-1.2.2.jar
-```
-
-The backend mounts `/opt/fragpipe_tools:ro` into the worker container and passes `--config-tools-folder /opt/fragpipe_tools` to `fragpipe --headless`.
+*(Optional: Because `FragDIA` is bundled in v25.0, no external tools folder is required! Only mount `/opt/fgcz/diann:/opt/diann:ro` if a user explicitly switches the `Quant -> DIA` radio button from `FragDIA` to external `DIA-NN`.)*
 
 ---
 
@@ -171,9 +166,9 @@ The backend mounts `/opt/fragpipe_tools:ro` into the worker container and passes
 
 ```mermaid
 flowchart LR
-    BF["B-Fabric LIMS\n(?token=...&containerId=...)"] --> UI["React 19 Browser GUI\n(17 FragPipe Tabs)"]
+    BF["B-Fabric LIMS\n(?token=...&containerId=...)"] --> UI["React 19 Browser GUI\n(14 FragPipe v25.0 Tabs)"]
     UI <--> API["Python FastAPI Engine\n(.workflow / .fp-manifest / FASTA)"]
-    API --> WORKER["Docker Worker\n(fgcz/fragpipe-headless:24.0)"]
+    API --> WORKER["Docker Worker\n(fgcz/fragpipe-headless:25.0)"]
     WORKER --> API
     API --> STAGE["B-Fabric Workunit &\nMD5 Resource Staging"]
 ```
@@ -187,7 +182,6 @@ flowchart LR
      - `/var/run/docker.sock:/var/run/docker.sock`
      - `/storage/bfabric:/data:ro`
      - `/storage/fasta_databases:/databases:ro`
-     - `/opt/fgcz/fragpipe_licensed_tools:/opt/fragpipe_tools:ro`
 3. **Launch stack:**
    ```bash
    docker compose up --build -d
@@ -208,11 +202,10 @@ flowchart LR
 | `BFABRIC_URL` | `https://fgcz-bfabric.uzh.ch/bfabric` | Target B-Fabric endpoint URL |
 | `BFABRIC_STORAGE_ID` | `12` | B-Fabric storage ID used when registering output Resources |
 | `BFABRIC_APP_ID` | `412` | B-Fabric application ID linked to created Workunits |
-| `FRAGPIPE_ENABLE_DOCKER_EXEC` | `0` | `0` uses high-fidelity DAG simulation; `1` launches real `docker run` headless jobs |
-| `FRAGPIPE_DOCKER_IMAGE` | `fgcz/fragpipe-headless:24.0` | Headless FragPipe worker Docker image tag |
+| `FRAGPIPE_ENABLE_DOCKER_EXEC` | `0` | `0` uses high-fidelity v25.0 DAG simulation; `1` launches real `docker run` headless jobs |
+| `FRAGPIPE_DOCKER_IMAGE` | `fgcz/fragpipe-headless:25.0` | Headless FragPipe v25.0 worker Docker image tag |
 | `FRAGPIPE_CONTAINER_BIN` | `/fragpipe_bin/current/bin/fragpipe` | Path to `fragpipe` launcher inside worker container |
-| `FRAGPIPE_TOOLS_FOLDER` | `/opt/fragpipe_tools` | Mounted folder containing licensed `MSFragger`, `IonQuant`, `diaTracer` JARs |
-| `FRAGPIPE_DATA_MOUNT` | `/data` | Host LC-MS raw/mzML storage path mounted at `/data:ro` in worker |
+| `FRAGPIPE_DATA_MOUNT` | `/data` | Host LC-MS raw/mzML/.d storage path mounted at `/data:ro` in worker |
 | `FRAGPIPE_DB_MOUNT` | `/databases` | Host reference FASTA folder mounted at `/databases:ro` in worker |
 | `FRAGPIPE_JOBS_DIR` | `./jobs_workspace` | Directory storing per-job `.workflow`, `.fp-manifest`, logs, and outputs |
 | `FRAGPIPE_DB_WORKSPACE` | `./databases_workspace` | Directory storing user-uploaded & UniProt-downloaded FASTA databases |
@@ -221,19 +214,19 @@ flowchart LR
 
 ## 7. Automated Tests & GUI-vs-Docker Equivalence Verification
 
-Run the full backend unit and equivalence test suite (`17 passed`, covering all 78 official workflows, Swing reactive widget invariants, FASTA decoy/contaminant generation, UniProt downloader, and TSV result comparison):
+Run the full backend unit and equivalence test suite (covering all 74 official FragPipe v25.0 workflows, v24-to-v25 legacy workflow import migration, `TabQuant` single-step invariants, FASTA decoy/contaminant generation, UniProt downloader, and TSV result comparison):
 
 ```bash
 cd backend
 uv run pytest -v
 ```
 
-To verify that a desktop FragPipe GUI run and a browser-generated Docker headless run produce equivalent `.workflow` configs, `.fp-manifest` files, and proteomics output tables (`combined_protein.tsv`, `combined_peptide.tsv`, `psm.tsv`, DIA-NN `report.pg_matrix.tsv`, or TMT-Integrator tables):
+To verify that a desktop FragPipe v25.0 GUI run and a browser-generated Docker headless run produce equivalent `.workflow` configs, `.fp-manifest` files, and proteomics output tables (`combined_protein.tsv`, `combined_peptide.tsv`, `psm.tsv`, FragDIA `dia-quant-output/fragdia_protein.tsv`, DIA-NN `report.pg_matrix.tsv`, or TMT-Integrator tables):
 
 ```bash
 cd backend
 uv run python scripts/verify_gui_vs_docker.py \
-  --gui-dir /path/to/windows_gui_run \
+  --gui-dir /path/to/desktop_gui_run \
   --docker-dir /path/to/docker_headless_run
 ```
 
@@ -246,31 +239,31 @@ fragPipe_inBrowser/
 ├── backend/
 │   ├── app/
 │   │   ├── core/
-│   │   │   ├── workflows.py        # 78 preset loader, Java .properties codec, GUI invariants
-│   │   │   ├── manifest.py         # .fp-manifest & TMT annotation.txt codec + CLI DAG builder
+│   │   │   ├── workflows.py        # 74 v25.0 preset loader, Java .properties codec, TabQuant/v25 invariants
+│   │   │   ├── manifest.py         # .fp-manifest & TMT annotation.txt codec + v25.0 CLI DAG builder
 │   │   │   ├── fasta_manager.py    # Local FASTA & UniProt downloader + Philosopher contam_ & rev_ decoys
-│   │   │   ├── docker_runner.py    # Async headless Docker / simulation runner + SSE log streaming
+│   │   │   ├── docker_runner.py    # Async headless Docker / simulation runner (--resume) + SSE streaming
 │   │   │   ├── bfabric_bridge.py   # B-Fabric session, resource reader & MD5 Workunit staging
 │   │   │   └── equivalence.py      # 3-tier GUI-vs-Docker config & TSV Jaccard/R² comparator
 │   │   ├── data/
-│   │   │   ├── workflows/          # All 78 official FragPipe v24.0 .workflow templates
-│   │   │   ├── fasta/              # Official Philosopher cRAP (118), Universal (381), and iRT FASTAs
-│   │   │   ├── enzyme-defs-supported.txt
-│   │   │   └── ui.translations
+│   │   │   ├── workflows/          # All 74 official FragPipe v25.0 .workflow templates
+│   │   │   ├── fasta/              # Philosopher cRAP (118), Universal (381), Biognosys & Pierce iRT FASTAs
+│   │   │   ├── enzyme-defs-supported.txt # 23 official enzymes (including HTA)
+│   │   │   └── ui.translations     # Official FragPipe v25.0 UI <-> .workflow value mappings
 │   │   └── main.py                 # FastAPI REST + SSE endpoints & static SPA mount
 │   ├── scripts/
 │   │   └── verify_gui_vs_docker.py # Standalone CLI QA verification tool
-│   ├── tests/                      # Pytest suite (workflow round-trip, equivalence, FASTA/UniProt)
+│   ├── tests/                      # Pytest suite (v25 workflow round-trip, equivalence, FASTA/UniProt)
 │   └── pyproject.toml
 ├── frontend/
 │   ├── src/
-│   │   ├── components/             # 17 FragPipe tab views, Modification tables, Manifest & Run console
+│   │   ├── components/             # 14 FragPipe v25.0 tab views, Mod tables, Manifest & Run console
 │   │   ├── App.tsx                 # Main application & B-Fabric project header
 │   │   ├── api.ts                  # Typed REST client
 │   │   └── types.ts
 │   └── package.json
 ├── docker/
 │   ├── Dockerfile.web              # Multi-stage Node 22 + Python 3.12 web app container
-│   └── Dockerfile.fragpipe-worker  # Ubuntu 24.04 headless FragPipe v24.0 Linux worker container
+│   └── Dockerfile.fragpipe-worker  # Ubuntu 24.04 headless FragPipe v25.0 Linux worker (no Mono/Python)
 └── docker-compose.yml
 ```

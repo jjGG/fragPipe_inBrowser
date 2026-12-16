@@ -1,7 +1,7 @@
 [project]
 name = "fragpipe-web-backend"
-version = "0.1.0"
-description = "Browser-based FragPipe v24.0 parameter engine, Docker headless runner, and FGCZ B-Fabric LIMS staging service"
+version = "0.2.0"
+description = "Browser-based FragPipe v25.0 parameter engine, Docker headless runner, and FGCZ B-Fabric LIMS staging service"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

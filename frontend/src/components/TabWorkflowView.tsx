@@ -29,15 +29,15 @@ const DATA_TYPES = ['DDA', 'DDA+', 'DIA', 'GPF-DIA', 'DIA-Quant', 'DIA-Lib'] as 
 const QUICK_WORKFLOW_PILLS = [
   'LFQ-MBR',
   'Basic-Search',
-  'LFQ-phospho',
-  'DIA_SpecLib_Quant',
-  'DIA_SpecLib_Quant_diaPASEF',
+  'DIA-PredLib',
+  'DIA-EmpLib',
+  'DIA-TL-PredLib_Phospho',
   'TMT16',
-  'TMT16-phospho',
+  'TMT35-Astral-HR',
   'Open',
   'Mass-Offset-CommonPTMs',
-  'SILAC3',
-  'Nonspecific-HLA',
+  'LFQ-phospho',
+  'Nonspecific-HLA-denovo',
   'glyco-N-HCD',
 ];
 
@@ -206,14 +206,17 @@ export const TabWorkflowView: React.FC<{
     setShowBfabricModal(false);
   };
 
-  const isImMs = params['workflow.input.data-type.im-ms'] === 'true';
+  const brukerDotDCount = useMemo(
+    () => manifest.filter((r) => r.path.trim().toLowerCase().endsWith('.d')).length,
+    [manifest]
+  );
 
   return (
     <div className="space-y-4">
       {/* Panel 1: Workflows Preset Loader (Auto-applies immediately on selection just like TabWorkflow.java) */}
       <SectionCard
-        title="Workflows — Select a FragPipe v24.0 Preset (Auto-Configures All Tabs)"
-        subtitle="Selecting any workflow immediately applies all search, modification, validation, PTM/glyco, and quantification parameters across every tab."
+        title="Workflows — Select a FragPipe v25.0 Preset (Auto-Configures All 14 Tabs)"
+        subtitle="Selecting any workflow immediately applies all search, validation, FragNovo, Library Builder (FragSpecLib/FragCast), Quant (IonQuant/TMT/FragDIA), and Special Reports settings."
         badge={
           <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-100 px-2.5 py-0.5 text-xs font-bold text-teal-900">
             <CheckCircle2 className="h-3.5 w-3.5 text-teal-700" />
@@ -315,7 +318,7 @@ export const TabWorkflowView: React.FC<{
             >
               {categories.map((cat) => (
                 <option key={cat} value={cat}>
-                  {cat === 'ALL' ? `All 78 Official Workflows` : cat}
+                  {cat === 'ALL' ? `All ${workflows.length} Official v25.0 Workflows` : cat}
                 </option>
               ))}
             </select>
@@ -341,7 +344,7 @@ export const TabWorkflowView: React.FC<{
           <div className="lg:col-span-3 flex items-end">
             <div className="w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-600">
               Expected Data: <strong className="text-teal-800">{recommendedDataType}</strong> • FragPipe{' '}
-              <strong className="text-slate-800">{activeSummary?.saved_with_ver || '24.0'}</strong>
+              <strong className="text-slate-800">{activeSummary?.saved_with_ver || '25.0'}</strong>
             </div>
           </div>
         </div>
@@ -452,7 +455,7 @@ export const TabWorkflowView: React.FC<{
       </SectionCard>
 
       {/* Panel 2: Global Settings */}
-      <SectionCard title="Global Settings & MS Data Type">
+      <SectionCard title="Global Compute Settings & Automatic Ion Mobility Detection">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
           <FieldInput
             label="RAM (GB, 0 = auto)"
@@ -470,42 +473,19 @@ export const TabWorkflowView: React.FC<{
             onChange={(v) => onThreadsChange(Math.max(1, Math.min(128, Number(v) || 1)))}
             suffix="cores"
           />
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-slate-700">MS Sensor / Data Type (for mzML)</span>
-            <div className="flex items-center gap-4 pt-1">
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs">
-                <input
-                  type="radio"
-                  checked={!isImMs}
-                  onChange={() => {
-                    onParamChange('workflow.input.data-type.regular-ms', 'true');
-                    onParamChange('workflow.input.data-type.im-ms', 'false');
-                  }}
-                  className="text-teal-600"
-                />
-                <span>Regular MS (Orbitrap / Q-TOF)</span>
-              </label>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs">
-                <input
-                  type="radio"
-                  checked={isImMs}
-                  onChange={() => {
-                    onParamChange('workflow.input.data-type.regular-ms', 'false');
-                    onParamChange('workflow.input.data-type.im-ms', 'true');
-                  }}
-                  className="text-teal-600"
-                />
-                <span>IM-MS (Bruker timsTOF .d / mzML)</span>
-              </label>
+          <div className="md:col-span-2 flex items-center">
+            <div className="w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+              <span className="font-semibold text-slate-900">Ion Mobility & diaTracer Auto-Detection (v25.0):</span>{' '}
+              {brukerDotDCount > 0 ? (
+                <span className="font-medium text-teal-800">
+                  {brukerDotDCount} Bruker <code>.d</code> run(s) detected — IM-MS enabled & Rust diaTracer runs automatically for DIA/GPF-DIA.
+                </span>
+              ) : (
+                <span className="text-slate-600">
+                  Regular MS mode active (add Bruker <code>.d</code> folders to enable automatic IM-MS & diaTracer).
+                </span>
+              )}
             </div>
-          </div>
-          <div className="flex items-center pt-4">
-            <BoolCheck
-              label="Save SDRF metadata table"
-              propKey="workflow.misc.save-sdrf"
-              checked={params['workflow.misc.save-sdrf'] === 'true'}
-              onChange={(c) => onParamChange('workflow.misc.save-sdrf', c ? 'true' : 'false')}
-            />
           </div>
         </div>
       </SectionCard>

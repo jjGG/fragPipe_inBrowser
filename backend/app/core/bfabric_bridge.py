@@ -30,7 +30,7 @@ class BfabricSession(BaseModel):
     container_id: int = 32410
     container_name: str = "p32410 — FGCZ Proteomics Clinical Cohort"
     application_id: int = 412
-    application_name: str = "FragPipe v24.0 (Headless Docker)"
+    application_name: str = "FragPipe v25.0 (Headless Docker)"
     bfabric_url: str = "https://fgcz-bfabric.uzh.ch/bfabric"
 
 
@@ -92,8 +92,8 @@ MOCK_CONTAINERS: list[dict[str, Any]] = [
     },
     {
         "container_id": 35112,
-        "name": "p35112 — Cancer Tissue Cohort timsTOF Pro 2 diaPASEF",
-        "workflow_hint": "DIA_SpecLib_Quant_diaPASEF",
+        "name": "p35112 — Cancer Tissue Cohort timsTOF Pro 2 diaPASEF (FragDIA EmpLib)",
+        "workflow_hint": "DIA-EmpLib",
     },
 ]
 
@@ -294,7 +294,19 @@ FGCZ_FASTA_CATALOG: list[FgczFastaDatabase] = [
     ),
 ]
 
-STAGEABLE_EXTENSIONS = {".tsv", ".csv", ".pdf", ".workflow", ".fp-manifest", ".txt", ".html", ".pin", ".yml"}
+STAGEABLE_EXTENSIONS = {
+    ".tsv",
+    ".csv",
+    ".pdf",
+    ".workflow",
+    ".fp-manifest",
+    ".txt",
+    ".html",
+    ".pin",
+    ".yml",
+    ".parquet",
+    ".fragviz",
+}
 
 
 def _md5_file(path: Path) -> str:
@@ -403,7 +415,7 @@ class BfabricBridge:
                         "name": wu_name,
                         "containerid": container_id,
                         "applicationid": self.application_id,
-                        "description": f"FragPipe v24.0 headless Docker run ({workflow_preset})",
+                        "description": f"FragPipe v25.0 headless Docker run ({workflow_preset})",
                     },
                 )
                 wu_id = int(wu_res[0]["_id"])

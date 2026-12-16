@@ -47,6 +47,7 @@ from .core.workflows import (
     clean_workflow_description,
     detect_active_tools,
     infer_workflow_lcms_mode,
+    migrate_legacy_workflow_dict,
     normalize_gui_invariants,
     parse_mods_table,
     parse_workflow_text,
@@ -55,9 +56,9 @@ from .core.workflows import (
 )
 
 app = FastAPI(
-    title="FragPipe-in-Browser (FGCZ B-Fabric Edition)",
-    version="0.1.0",
-    description="Browser GUI backend for Nesvilab FragPipe v24.0 headless Docker execution and B-Fabric LIMS staging.",
+    title="FragPipe-in-Browser v25.0 (FGCZ B-Fabric Edition)",
+    version="0.2.0",
+    description="Browser GUI backend for Nesvilab FragPipe v25.0 headless Docker execution and B-Fabric LIMS staging.",
 )
 
 app.add_middleware(
@@ -113,7 +114,7 @@ def health_check() -> dict[str, Any]:
     return {
         "status": "ok",
         "service": "fragpipe-web",
-        "fragpipe_version": "24.0",
+        "fragpipe_version": "25.0",
         "workflows_loaded": len(CATALOG.workflows),
         "parameters_indexed": len(CATALOG.schema),
     }
@@ -161,10 +162,11 @@ def get_workflow_preset(name: str) -> dict[str, Any]:
 
 @app.post("/api/workflows/parse")
 def parse_uploaded_workflow(payload: WorkflowTextPayload) -> dict[str, Any]:
-    # Merge on top of LFQ-MBR defaults so missing newer keys remain populated
+    # Merge migrated keys on top of v25.0 LFQ-MBR defaults (WorkflowDefaults.fillMissing)
     base = dict(CATALOG.workflows.get("LFQ-MBR", {}))
-    parsed = parse_workflow_text(payload.content)
+    parsed = migrate_legacy_workflow_dict(parse_workflow_text(payload.content))
     base.update(parsed)
+    base = normalize_gui_invariants(base)
     rec_dt, rec_im = infer_workflow_lcms_mode(payload.name, base)
     return {
         "name": payload.name,

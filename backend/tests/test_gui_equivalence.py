@@ -1,8 +1,8 @@
-"""Automated GUI-vs-Browser/Docker Equivalence Verification Suite.
+"""Automated GUI-vs-Browser/Docker Equivalence Verification Suite (FragPipe v25.0).
 
 Ensures that configuring and exporting a workflow in `fragpipe-web` produces
-the exact same `.workflow`, `.fp-manifest`, reactive Swing couplings, and
-downstream scientific TSV tables as the desktop FragPipe GUI.
+the exact same `.workflow`, `.fp-manifest`, reactive GUI couplings, and
+downstream scientific TSV tables as the desktop FragPipe v25.0 GUI.
 """
 
 from __future__ import annotations
@@ -31,14 +31,14 @@ from app.core.workflows import (
 from app.main import app
 
 
-async def test_all_78_presets_export_100_percent_equivalent_to_upstream_gui() -> None:
-    """Every single one of the 78 official FragPipe GUI .workflow files must pass
+async def test_all_74_v25_presets_export_100_percent_equivalent_to_upstream_gui() -> None:
+    """Every single one of the 74 official FragPipe v25.0 GUI .workflow files must pass
     full browser load -> Mod table decode/encode -> normalize -> export with ZERO diffs.
     """
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         wf_paths = sorted(WORKFLOWS_DIR.glob("*.workflow"))
-        assert len(wf_paths) == 78
+        assert len(wf_paths) == 74
 
         for wf_path in wf_paths:
             name = wf_path.stem
@@ -49,13 +49,14 @@ async def test_all_78_presets_export_100_percent_equivalent_to_upstream_gui() ->
             assert r_load.status_code == 200
             loaded = r_load.json()
 
-            # Inject browser-side runtime fields to verify TabWorkflow.filterPropsForWorkflow strips them
+            # Inject browser/machine-local runtime fields to verify TabWorkflow.filterPropsForWorkflow strips them
             params_with_runtime = {
                 **loaded["params"],
                 "workflow.ram": "64",
                 "workflow.threads": "24",
                 "workdir": "/job/output",
                 "fragpipe-config.tools-folder": "/opt/fragpipe_tools",
+                "diann.executable-path": "/opt/diann/2.0/diann-linux",
             }
 
             r_export = await client.post(
@@ -70,11 +71,12 @@ async def test_all_78_presets_export_100_percent_equivalent_to_upstream_gui() ->
             assert r_export.status_code == 200
             web_exported_text = r_export.text
 
-            # Verify excluded keys are stripped just like TabWorkflow.saveWorkflow
+            # Verify excluded keys are stripped just like FragPipe v25.0 TabWorkflow.saveWorkflow
             assert "workflow.ram=" not in web_exported_text
             assert "workflow.threads=" not in web_exported_text
             assert "\nworkdir=" not in web_exported_text
             assert "fragpipe-config." not in web_exported_text
+            assert "diann.executable-path=" not in web_exported_text
 
             report = compare_workflows(upstream_gui_text, web_exported_text)
             assert report.equivalent, (
@@ -83,28 +85,29 @@ async def test_all_78_presets_export_100_percent_equivalent_to_upstream_gui() ->
             )
 
 
-def test_swing_reactive_couplings_and_ms1_quant_semantics() -> None:
-    """Verify coupled Swing widget rules from PercolatorPanel.java and QuantPanelLabelfree.java."""
-    # 1. Switching glyco-N-HCD (tsv_pepXML + PeptideProphet) to Percolator must upgrade output_format to tsv_pepXML_pin
-    glyco = dict(CATALOG.workflows["glyco-N-HCD"])
-    assert glyco["msfragger.output_format"] == "tsv_pepXML"
-    assert glyco["peptide-prophet.run-peptide-prophet"] == "true"
-
-    glyco["percolator.run-percolator"] = "true"
-    norm = normalize_gui_invariants(glyco)
-    assert norm["peptide-prophet.run-peptide-prophet"] == "false"
-    assert norm["msfragger.output_format"] == "tsv_pepXML_pin"
-
-    # 2. QuantPanelLabelfree.java: Open.workflow has freequant.run-freequant=true,
-    #    but master quantitation.run-label-free-quant=false -> neither IonQuant nor FreeQuant runs until master is true!
+def test_v25_reactive_couplings_and_tab_quant_single_step_invariants() -> None:
+    """Verify coupled GUI widget rules from PSMValidation, TabQuant.keepMostSpecific, and DiaQuantification."""
+    # 1. Switching Open (PeptideProphet) to Percolator must upgrade output_format to include _pin
     open_wf = dict(CATALOG.workflows["Open"])
-    assert open_wf["quantitation.run-label-free-quant"] == "false"
-    assert open_wf["freequant.run-freequant"] == "true"
-    assert "FreeQuant" not in detect_active_tools(open_wf)
-    assert "IonQuant" not in detect_active_tools(open_wf)
+    assert open_wf["peptide-prophet.run-peptide-prophet"] == "true"
 
-    open_wf["quantitation.run-label-free-quant"] = "true"
-    assert "FreeQuant" in detect_active_tools(open_wf)
+    open_wf["percolator.run-percolator"] = "true"
+    norm = normalize_gui_invariants(open_wf)
+    assert norm["peptide-prophet.run-peptide-prophet"] == "false"
+    assert "pin" in norm["msfragger.output_format"].lower()
+
+    # 2. TabQuant.keepMostSpecific: if multiple quant flags are accidentally true, DIA > Isobaric > MS1 wins
+    conflict = dict(CATALOG.workflows["LFQ-MBR"])
+    conflict["quantitation.run-label-free-quant"] = "true"
+    conflict["tmtintegrator.run-tmtintegrator"] = "true"
+    conflict["dia.run-dia-quant"] = "true"
+    resolved = normalize_gui_invariants(conflict)
+    assert resolved["dia.run-dia-quant"] == "true"
+    assert resolved["tmtintegrator.run-tmtintegrator"] == "false"
+    assert resolved["quantitation.run-label-free-quant"] == "false"
+    assert "FragDIA" in detect_active_tools(resolved)
+    assert "IonQuant" not in detect_active_tools(resolved)
+    assert "TMT-Integrator" not in detect_active_tools(resolved)
 
 
 def test_windows_gui_vs_linux_docker_manifest_comparison() -> None:
@@ -130,12 +133,12 @@ def test_windows_gui_vs_linux_docker_manifest_comparison() -> None:
 
 def test_proteomics_tsv_result_equivalence_and_cli_script(tmp_path: Path) -> None:
     """Verify compare_fragpipe_outputs and scripts/verify_gui_vs_docker.py pass equivalent
-    cross-OS runs (with tiny 1e-5 float rounding) and fail diverged runs.
+    cross-OS runs (including FragDIA tables and tiny 1e-5 float rounding) and fail diverged runs.
     """
     gui_dir = tmp_path / "gui_out"
     docker_dir = tmp_path / "docker_out"
-    gui_dir.mkdir()
-    docker_dir.mkdir()
+    (gui_dir / "dia-quant-output").mkdir(parents=True)
+    (docker_dir / "dia-quant-output").mkdir(parents=True)
 
     # Write reference GUI workflows & outputs
     gui_wf = tmp_path / "gui.workflow"
@@ -166,16 +169,16 @@ def test_proteomics_tsv_result_equivalence_and_cli_script(tmp_path: Path) -> Non
         encoding="utf-8",
     )
 
-    (gui_dir / "psm.tsv").write_text(
-        "Spectrum\tPeptide\tCharge\tProbability\tHyperscore\n"
-        "run1.100.100.2\tLVNEVTEFAK\t2\t0.9998\t48.21\n"
-        "run1.205.205.2\tGALQNIIPASTGAAK\t2\t0.9991\t52.10\n",
+    (gui_dir / "dia-quant-output" / "fragdia_protein.tsv").write_text(
+        "Protein.Group\tGenes\tRun1 MaxLFQ Intensity\tRun2 MaxLFQ Intensity\n"
+        "P02768\tALB\t1400000.0\t1450000.0\n"
+        "P04406\tGAPDH\t910000.0\t920000.0\n",
         encoding="utf-8",
     )
-    (docker_dir / "psm.tsv").write_text(
-        "Spectrum\tPeptide\tCharge\tProbability\tHyperscore\n"
-        "run1.100.100.2\tLVNEVTEFAK\t2\t0.9998\t48.21\n"
-        "run1.205.205.2\tGALQNIIPASTGAAK\t2\t0.9991\t52.10\n",
+    (docker_dir / "dia-quant-output" / "fragdia_protein.tsv").write_text(
+        "Protein.Group\tGenes\tRun1 MaxLFQ Intensity\tRun2 MaxLFQ Intensity\n"
+        "P02768\tALB\t1400002.0\t1449999.0\n"
+        "P04406\tGAPDH\t910001.0\t920002.0\n",
         encoding="utf-8",
     )
 
@@ -220,11 +223,11 @@ def test_proteomics_tsv_result_equivalence_and_cli_script(tmp_path: Path) -> Non
 
 @pytest.mark.skipif(
     os.environ.get("FRAGPIPE_RUN_DOCKER_E2E") != "1" or shutil.which("docker") is None,
-    reason="Set FRAGPIPE_RUN_DOCKER_E2E=1 on FGCZ Linux host with fgcz/fragpipe-headless image to run live container dry-run.",
+    reason="Set FRAGPIPE_RUN_DOCKER_E2E=1 on FGCZ Linux host with fgcz/fragpipe-headless:25.0 image to run live container dry-run.",
 )
 def test_live_docker_headless_dry_run_accepts_generated_workflow(tmp_path: Path) -> None:
     """When run on the FGCZ Docker host, executes real `fragpipe --headless --dry-run` on web-generated files."""
-    image = os.environ.get("FRAGPIPE_DOCKER_IMAGE", "fgcz/fragpipe-headless:24.0")
+    image = os.environ.get("FRAGPIPE_DOCKER_IMAGE", "fgcz/fragpipe-headless:25.0")
     fp_bin = os.environ.get("FRAGPIPE_CONTAINER_BIN", "/fragpipe_bin/current/bin/fragpipe")
     wf = tmp_path / "fragpipe.workflow"
     man = tmp_path / "fragpipe-files.fp-manifest"

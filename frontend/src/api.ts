@@ -83,6 +83,7 @@ export const api = {
     threads: number;
     ramGb: number;
     dryRun: boolean;
+    resume: boolean;
     executionMode: string;
     containerId: number;
   }) =>
@@ -100,6 +101,7 @@ export const api = {
     threads: number;
     ramGb: number;
     dryRun: boolean;
+    resume: boolean;
     executionMode: string;
     autoStageBfabric: boolean;
     containerId: number;

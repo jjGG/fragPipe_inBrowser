@@ -38,12 +38,6 @@ const PRECURSOR_MODE_OPTS = [
   { label: 'corrected', value: 'corrected' },
 ];
 
-const LABILE_OPTS = [
-  { label: 'off (standard search)', value: 'off' },
-  { label: 'nglycan', value: 'nglycan' },
-  { label: 'labile', value: 'labile' },
-];
-
 const MASS_DIFF_TO_VAR_MOD_OPTS = [
   { label: 'No (0)', value: '0' },
   { label: 'Yes, remove delta mass (1)', value: '1' },
@@ -354,28 +348,36 @@ export const TabMsfraggerView: React.FC<{
           </div>
 
           <FieldInput
-            label="Digest Mass Min (Da)"
-            propKey="misc.fragger.digest-mass-lo"
+            label="Precursor m/z Min (Th)"
+            propKey="misc.fragger.precursor-mz-lo"
             type="number"
             step="any"
-            value={params['msfragger.misc.fragger.digest-mass-lo'] ?? '500'}
-            onChange={(v) => onParamChange('msfragger.misc.fragger.digest-mass-lo', v)}
+            value={params['msfragger.misc.fragger.precursor-mz-lo'] ?? '300'}
+            onChange={(v) => onParamChange('msfragger.misc.fragger.precursor-mz-lo', v)}
           />
           <FieldInput
-            label="Digest Mass Max (Da)"
-            propKey="misc.fragger.digest-mass-hi"
+            label="Precursor m/z Max (Th)"
+            propKey="misc.fragger.precursor-mz-hi"
             type="number"
             step="any"
-            value={params['msfragger.misc.fragger.digest-mass-hi'] ?? '5000'}
-            onChange={(v) => onParamChange('msfragger.misc.fragger.digest-mass-hi', v)}
+            value={params['msfragger.misc.fragger.precursor-mz-hi'] ?? '1800'}
+            onChange={(v) => onParamChange('msfragger.misc.fragger.precursor-mz-hi', v)}
           />
           <FieldInput
-            label="Split Database Chunks"
+            label="Split DB Partitions (FragDbSplitter)"
             propKey="msfragger.misc.slice-db"
             type="number"
             value={params['msfragger.misc.slice-db'] ?? '1'}
             onChange={(v) => onParamChange('msfragger.misc.slice-db', v)}
           />
+          <div className="flex items-center pt-5">
+            <BoolCheck
+              label="Combine MS3 into MS2"
+              propKey="msfragger.combine_ms3"
+              checked={params['msfragger.combine_ms3'] === 'true'}
+              onChange={(c) => onParamChange('msfragger.combine_ms3', c ? 'true' : 'false')}
+            />
+          </div>
         </div>
       </SectionCard>
 
@@ -593,17 +595,17 @@ export const TabMsfraggerView: React.FC<{
         </SectionCard>
       </div>
 
-      {/* Section 4: Open Search, Mass Offsets & Glyco/Labile */}
+      {/* Section 4: Open Search, Mass Offsets & Labile Modifications (MSFragger 4.5) */}
       <SectionCard
-        title="Open Search, Mass Offsets & Glyco / Labile Parameters"
-        subtitle="Configured automatically by Open, Mass-Offset-CommonPTMs, Labile_phospho, and Glyco workflows."
+        title="Mass Offsets, Labile Modifications & Open Search (MSFragger 4.5)"
+        subtitle="Unified per-offset sites (supports regex sequons like {N[^P][ST]}), diagnostic ions, remainder ions, and built-in open-search artifact removal."
         disabled={!isEnabled}
       >
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
           <div className="flex items-center pt-4">
             <BoolCheck
               strong
-              label="Localize Delta Mass (LOS)"
+              label="Localize Mass Shift (LOS)"
               propKey="msfragger.localize_delta_mass"
               checked={params['msfragger.localize_delta_mass'] === 'true'}
               onChange={(c) => onParamChange('msfragger.localize_delta_mass', c ? 'true' : 'false')}
@@ -623,66 +625,21 @@ export const TabMsfraggerView: React.FC<{
             onChange={(v) => onParamChange('msfragger.delta_mass_exclude_ranges', v)}
           />
           <FieldInput
-            label="Restrict Delta Mass To"
-            propKey="msfragger.restrict_deltamass_to"
-            value={params['msfragger.restrict_deltamass_to'] ?? 'all'}
-            onChange={(v) => onParamChange('msfragger.restrict_deltamass_to', v)}
+            label="Labile Fragment Ion Series"
+            propKey="msfragger.labile_fragment_ion_series"
+            value={params['msfragger.labile_fragment_ion_series'] ?? 'b,y'}
+            onChange={(v) => onParamChange('msfragger.labile_fragment_ion_series', v)}
           />
 
-          <div className="md:col-span-2">
+          <div className="md:col-span-3">
             <FieldInput
-              label="Mass Offsets (space or / separated)"
-              propKey="msfragger.mass_offsets"
-              value={params['msfragger.mass_offsets'] ?? '0'}
-              onChange={(v) => onParamChange('msfragger.mass_offsets', v)}
-              placeholder="0"
+              label="Mass Offsets & Labile Modifications (offset(aa=SITES_d=DIAG_p=REM) / ...)"
+              propKey="msfragger.mass_offsets_detailed"
+              value={params['msfragger.mass_offsets_detailed'] ?? '0.00000(aa=)'}
+              onChange={(v) => onParamChange('msfragger.mass_offsets_detailed', v)}
+              placeholder="0.00000(aa=)"
             />
           </div>
-          <div className="flex items-center pt-4">
-            <BoolCheck
-              label="Use Detailed Mass Offsets"
-              propKey="msfragger.use_detailed_offsets"
-              checked={params['msfragger.use_detailed_offsets'] === 'true'}
-              onChange={(c) => onParamChange('msfragger.use_detailed_offsets', c ? 'true' : 'false')}
-            />
-          </div>
-          <FieldSelect
-            label="Labile / Glyco Search Mode"
-            propKey="msfragger.labile_search_mode"
-            value={params['msfragger.labile_search_mode'] ?? 'off'}
-            options={LABILE_OPTS}
-            onChange={(v) => onParamChange('msfragger.labile_search_mode', v)}
-          />
-
-          {params['msfragger.use_detailed_offsets'] === 'true' && (
-            <div className="md:col-span-4">
-              <FieldInput
-                label="Detailed Mass Offsets Definition"
-                propKey="msfragger.mass_offsets_detailed"
-                value={params['msfragger.mass_offsets_detailed'] ?? ''}
-                onChange={(v) => onParamChange('msfragger.mass_offsets_detailed', v)}
-              />
-            </div>
-          )}
-
-          <FieldInput
-            label="Diagnostic Fragment Ions"
-            propKey="msfragger.diagnostic_fragments"
-            value={params['msfragger.diagnostic_fragments'] ?? ''}
-            onChange={(v) => onParamChange('msfragger.diagnostic_fragments', v)}
-          />
-          <FieldInput
-            label="Y-Type Ion Masses (Glyco)"
-            propKey="msfragger.Y_type_masses"
-            value={params['msfragger.Y_type_masses'] ?? ''}
-            onChange={(v) => onParamChange('msfragger.Y_type_masses', v)}
-          />
-          <FieldInput
-            label="Remainder Fragment Masses"
-            propKey="msfragger.remainder_fragment_masses"
-            value={params['msfragger.remainder_fragment_masses'] ?? ''}
-            onChange={(v) => onParamChange('msfragger.remainder_fragment_masses', v)}
-          />
           <FieldInput
             label="Diagnostic Intensity Filter"
             propKey="msfragger.diagnostic_intensity_filter"
@@ -790,7 +747,7 @@ export const TabMsfraggerView: React.FC<{
 
       <RawNamespaceParamsAccordion
         tabId="msfragger"
-        title="All 85 MSFragger .workflow Parameters"
+        title="All MSFragger 4.5 .workflow Parameters"
         schemaParams={schemaParams}
         params={params}
         basePresetParams={basePresetParams}
