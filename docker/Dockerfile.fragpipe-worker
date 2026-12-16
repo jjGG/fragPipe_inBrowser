@@ -1,0 +1,49 @@
+# Headless FragPipe Linux Worker Image for FGCZ (adapted from official Nesvilab/FragPipe Dockerfile)
+# Runs exact upstream Java/C++/Mono/Python proteomics tools via `fragpipe --headless`
+FROM --platform=linux/amd64 ubuntu:24.04
+USER root
+ARG DEBIAN_FRONTEND=noninteractive
+ARG FRAGPIPE_VER=24.0
+
+RUN apt-get -y update --fix-missing \
+    && apt-get -y install --no-install-recommends \
+       ca-certificates gnupg software-properties-common \
+       git tar unzip wget openjdk-17-jdk
+
+# Mono runtime (required on Linux by Thermo RawFileReader for .raw files) & .NET 6.0 (for O-Pair)
+RUN gpg --homedir /tmp --no-default-keyring \
+        --keyring /usr/share/keyrings/mono-official-archive-keyring.gpg \
+        --keyserver hkp://keyserver.ubuntu.com:80 \
+        --recv-keys 3FA7E0328081BFF6A14DA29AA6A19B38D3D831EF \
+    && echo "deb [signed-by=/usr/share/keyrings/mono-official-archive-keyring.gpg] https://download.mono-project.com/repo/ubuntu stable-focal main" \
+       > /etc/apt/sources.list.d/mono-official-stable.list \
+    && add-apt-repository ppa:deadsnakes/ppa \
+    && add-apt-repository ppa:dotnet/backports \
+    && apt-get -y update \
+    && apt-get -y install --no-install-recommends \
+       mono-devel dotnet-runtime-6.0 python3.11 python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Python packages required by EasyPQP (SpecLib) and FragPipe report generation
+RUN pip install --break-system-packages \
+    git+https://github.com/Nesvilab/easypqp.git@master \
+    lxml plotly kaleido narwhals pyarrow pypdf2
+
+RUN mkdir -p /fragpipe_bin /opt/fragpipe_tools /data /databases /job \
+    && chmod 777 /fragpipe_bin /job
+
+WORKDIR /fragpipe_bin
+RUN wget -q "https://github.com/Nesvilab/FragPipe/releases/download/${FRAGPIPE_VER}/FragPipe-${FRAGPIPE_VER}-linux.zip" -O fragpipe.zip \
+    && unzip -q fragpipe.zip -d "/fragpipe_bin/extracted" \
+    && rm fragpipe.zip \
+    && FP_BIN="$(find /fragpipe_bin/extracted -type f -path '*/bin/fragpipe' | head -n 1)" \
+    && FP_HOME="$(dirname "$(dirname "$FP_BIN")")" \
+    && mv "$FP_HOME" "/fragpipe_bin/fragpipe-${FRAGPIPE_VER}" \
+    && rm -rf /fragpipe_bin/extracted \
+    && ln -s "/fragpipe_bin/fragpipe-${FRAGPIPE_VER}" /fragpipe_bin/current \
+    && chmod -R 777 /fragpipe_bin
+
+# Note: Mount institutional licensed MSFragger-*.jar, IonQuant-*.jar, and diaTracer-*.jar
+# into /opt/fragpipe_tools at runtime (passed via --config-tools-folder /opt/fragpipe_tools).
+ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64/
+CMD ["/bin/bash"]

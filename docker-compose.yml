@@ -1,0 +1,29 @@
+services:
+  fragpipe-web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+      args:
+        INSTALL_BFABRIC: "0" # Set to "1" at FGCZ to install bfabricPy for live SOAP/REST calls
+    ports:
+      - "8000:8000"
+    environment:
+      - BFABRIC_MODE=mock # Switch to "live" in FGCZ production
+      - BFABRIC_URL=https://fgcz-bfabric.uzh.ch/bfabric
+      - BFABRIC_STORAGE_ID=12
+      - BFABRIC_APP_ID=412
+      - FRAGPIPE_ENABLE_DOCKER_EXEC=0 # Switch to "1" when fgcz/fragpipe-headless:24.0 is built on host
+      - FRAGPIPE_DOCKER_IMAGE=fgcz/fragpipe-headless:24.0
+      - FRAGPIPE_CONTAINER_BIN=/fragpipe_bin/current/bin/fragpipe
+      - FRAGPIPE_TOOLS_FOLDER=/opt/fragpipe_tools
+      - FRAGPIPE_DATA_MOUNT=/data
+      - FRAGPIPE_DB_MOUNT=/databases
+      - FRAGPIPE_DB_WORKSPACE=/app/databases_workspace
+    volumes:
+      - ./jobs_workspace:/app/jobs_workspace
+      - ./databases_workspace:/app/databases_workspace
+      # Uncomment on FGCZ Linux host to allow launching headless FragPipe worker containers:
+      # - /var/run/docker.sock:/var/run/docker.sock
+      # - /storage/bfabric:/data:ro
+      # - /storage/fasta_databases:/databases:ro
+      # - /opt/fgcz/fragpipe_licensed_tools:/opt/fragpipe_tools:ro

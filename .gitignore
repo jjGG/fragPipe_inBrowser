@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+backend/jobs_workspace/
+jobs_workspace/
+backend/databases_workspace/
+databases_workspace/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# macOS / IDE
+.DS_Store
+.idea/
+.vscode/
