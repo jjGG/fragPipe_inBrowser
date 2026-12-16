@@ -149,7 +149,7 @@ docker build --platform linux/amd64 \
 
 *(Alternatively, if FGCZ hosts the archive on an internal artifact server, build without a local file via `--build-arg FRAGPIPE_ZIP_URL=https://internal-mirror.fgcz.uzh.ch/FragPipe-25.0-linux.zip`.)*
 
-> **Apple Silicon (M1/M2/M3/M4) Note:** Upstream FragPipe Linux binaries (`philosopher`, `percolator`, `fragdia`, `fragcast`, `fragnovo`, `diatracer`) are x86-64 (`linux/amd64`). `Dockerfile.fragpipe-worker` pins `--platform=linux/amd64` automatically — ensure Rosetta x86-64 emulation is enabled in Docker Desktop on macOS, or build directly on your x86-64 Linux compute server.
+> **Apple Silicon (M1/M2/M3/M4) Note:** Upstream FragPipe Linux binaries (`philosopher`, `percolator`, `fragdia`, `fragcast`, `fragnovo`, `diatracer`) are x86-64 (`linux/amd64`). `Dockerfile.fragpipe-worker` pins `--platform=linux/amd64` automatically — ensure Rosetta x86-64 emulation is enabled in Docker Desktop on macOS. Note that `FragCast` uses x86 AVX instructions unavailable under macOS Rosetta (`SIGILL` / exit code 132), so when running locally on an M-series Mac switch **Validation -> MSBooster Prediction Backend** to **`Koina Remote Server`** (or uncheck **Enable MSBooster**); on x86-64 Linux servers `FragCast` runs natively.
 
 Verify the worker image:
 
@@ -178,10 +178,7 @@ flowchart LR
 2. **Enable live Docker worker execution & mounts:**
    In `docker-compose.yml`:
    - Set `BFABRIC_MODE=live` and `FRAGPIPE_ENABLE_DOCKER_EXEC=1`.
-   - Uncomment the host volume mounts:
-     - `/var/run/docker.sock:/var/run/docker.sock`
-     - `/storage/bfabric:/data:ro`
-     - `/storage/fasta_databases:/databases:ro`
+   - Uncomment `/var/run/docker.sock:/var/run/docker.sock` and configure `FRAGPIPE_DATA_MOUNT` (e.g. `/storage/bfabric`) and `FRAGPIPE_DB_MOUNT` (e.g. `/storage/fasta_databases`). Note that MSFragger writes temporary `.pepXML`/`.pin` files next to input LC-MS files before moving them to `/job/output` and caches `.pepindex` files alongside FASTA databases, so worker mounts are mounted read-write.
 3. **Launch stack:**
    ```bash
    docker compose up --build -d
@@ -205,10 +202,12 @@ flowchart LR
 | `FRAGPIPE_ENABLE_DOCKER_EXEC` | `0` | `0` uses high-fidelity v25.0 DAG simulation; `1` launches real `docker run` headless jobs |
 | `FRAGPIPE_DOCKER_IMAGE` | `fgcz/fragpipe-headless:25.0` | Headless FragPipe v25.0 worker Docker image tag |
 | `FRAGPIPE_CONTAINER_BIN` | `/fragpipe_bin/current/bin/fragpipe` | Path to `fragpipe` launcher inside worker container |
-| `FRAGPIPE_DATA_MOUNT` | `/data` | Host LC-MS raw/mzML/.d storage path mounted at `/data:ro` in worker |
-| `FRAGPIPE_DB_MOUNT` | `/databases` | Host reference FASTA folder mounted at `/databases:ro` in worker |
-| `FRAGPIPE_JOBS_DIR` | `./jobs_workspace` | Directory storing per-job `.workflow`, `.fp-manifest`, logs, and outputs |
+| `FRAGPIPE_DATA_MOUNT` | `/data` | Host LC-MS raw/mzML/.d storage path mounted into worker container |
+| `FRAGPIPE_DB_MOUNT` | `/databases` | Host reference FASTA folder mounted into worker container |
+| `FRAGPIPE_JOBS_DIR` | `./jobs_workspace` | Directory storing per-job `.workflow`, `.fp-manifest`, logs, and `output/` |
 | `FRAGPIPE_DB_WORKSPACE` | `./databases_workspace` | Directory storing user-uploaded & UniProt-downloaded FASTA databases |
+| `FRAGPIPE_HOST_JOBS_DIR` | *(empty)* | Host path to `jobs_workspace` when `fragpipe-web` spawns sibling worker containers via `/var/run/docker.sock` |
+| `FRAGPIPE_HOST_DB_WORKSPACE` | *(empty)* | Host path to `databases_workspace` for sibling worker container bind mounts |
 
 ---
 
@@ -226,8 +225,10 @@ To verify that a desktop FragPipe v25.0 GUI run and a browser-generated Docker h
 ```bash
 cd backend
 uv run python scripts/verify_gui_vs_docker.py \
-  --gui-dir /path/to/desktop_gui_run \
-  --docker-dir /path/to/docker_headless_run
+  --gui-workflow /path/to/desktop_gui_run/fragpipe.workflow \
+  --web-workflow /path/to/docker_headless_run/fragpipe.workflow \
+  --gui-results /path/to/desktop_gui_run \
+  --docker-results /path/to/docker_headless_run
 ```
 
 ---
