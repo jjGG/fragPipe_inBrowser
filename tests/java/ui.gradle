@@ -1,0 +1,58 @@
+plugins { id 'java' }
+repositories { mavenCentral() }
+dependencies {
+    implementation files('batmass-io-1.36.5.jar')
+    // UPSTREAM_LIBRARIES
+}
+sourceSets {
+    main.resources.srcDir 'src/main/java'
+    main.resources.exclude '**/*.java'
+    test.java.include 'CaptureTest.java', 'NoProcesses.java', '**/BuiltInWorkflowSettingsTest.java',
+        '**/TabConfigPageTest.java', '**/TabQuantDiaTest.java', '**/TabWorkflowDiannExecutableTest.java',
+        '**/TabDatabaseFragMetaTest.java', '**/TabReportsTest.java', '**/TabLibraryBuilderTest.java',
+        '**/TabWorkflowDataTypeTest.java', '**/TabMsfraggerPrecursorMzRangeTest.java',
+        '**/SkylinePanelEnablementTest.java', '**/GlycoShepherdPanelTest.java', '**/DeNovoRowsTest.java',
+        '**/TabValidationStepFlowTest.java', '**/GlycoModsTableModelTest.java',
+        '**/NoteConfigStatics.java', '**/PanelTestSupport.java', '**/TabWorkflowSortedSelectionTest.java',
+        '**/TabWorkflowManifestTest.java', '**/TabQuantTest.java',
+        '**/TabRunSubMzmlThresholdTest.java', '**/TabValidationPresetTest.java'
+}
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 17
+}
+def guard = tasks.register('guardJar', Jar) {
+    from sourceSets.test.output
+    include 'reference/NoProcesses.class'
+    archiveFileName = 'guard.jar'
+    manifest { attributes 'Premain-Class': 'reference.NoProcesses' }
+}
+test {
+    dependsOn guard
+    jvmArgs "-javaagent:${file('build/libs/guard.jar')}"
+    systemProperty 'java.util.prefs.userRoot', file('build/preferences')
+    def output = file('build/captures')
+    def home = file('build/ui-home')
+    doFirst {
+        output.mkdirs()
+        home.mkdirs()
+        copy {
+            from '../workflows'
+            into 'build/classes/java/workflows'
+        }
+    }
+    systemProperty 'java.awt.headless', 'false'
+    systemProperty 'java.io.tmpdir', home
+    systemProperty 'user.home', home
+    systemProperty 'capture.dir', output
+    systemProperty 'java.security.manager', 'allow'
+    forkEvery = 1
+    afterSuite { suite, result ->
+        if (!suite.parent) {
+            println "${result.testCount} tests, ${result.skippedTestCount} skipped"
+            if (result.skippedTestCount || result.testCount < 144)
+                throw new GradleException("Incomplete Swing reference suite")
+        }
+    }
+    testLogging { events 'failed', 'skipped'; exceptionFormat 'full' }
+}

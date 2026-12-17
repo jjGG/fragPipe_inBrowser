@@ -1,0 +1,6 @@
+site_name: FragPipe in Browser
+site_dir: public
+theme:
+  name: material
+nav:
+  - FragPipe 25 compatibility: index.md

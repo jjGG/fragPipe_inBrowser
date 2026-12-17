@@ -3,15 +3,16 @@ __pycache__/
 *.py[cod]
 .venv/
 .pytest_cache/
-backend/jobs_workspace/
 jobs_workspace/
-backend/databases_workspace/
 databases_workspace/
-sample_data/
+sample_data/*
+!sample_data/.gitkeep
 
 # Node / Frontend
 frontend/node_modules/
 frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
 *.tsbuildinfo
 
 # Local FragPipe distribution archives (for building Dockerfile.fragpipe-worker)
@@ -21,3 +22,13 @@ FragPipe-*.zip
 .DS_Store
 .idea/
 .vscode/
+
+# Local configuration and quality tools
+.env
+.ruff_cache/
+.coverage*
+coverage.xml
+dist/
+/public/
+.playwright-mcp/
+src/fragpipe_web/static/

@@ -1,4 +1,4 @@
-# Headless FragPipe v25.0 Linux Worker Image for FGCZ (adapted from official Nesvilab/FragPipe v25.0 Dockerfile)
+# Headless FragPipe v25.0 Linux Worker Image (adapted from official Nesvilab/FragPipe v25.0 Dockerfile)
 #
 # Key FragPipe v25.0 Linux simplifications:
 #   1. Python (EasyPQP / report scripts) and Mono are NO LONGER REQUIRED on Linux!
@@ -8,7 +8,7 @@
 #      are bundled directly inside FragPipe-25.0-linux.zip downloaded from https://fragpipe.info/fragpipe/
 #
 # Build usage (place FragPipe-25.0-linux.zip in the repository root, or pass --build-arg FRAGPIPE_ZIP_URL=...):
-#   docker build --platform linux/amd64 -f docker/Dockerfile.fragpipe-worker -t fgcz/fragpipe-headless:25.0 .
+#   docker build --platform linux/amd64 -f docker/Dockerfile.fragpipe-worker -t fragpipe-headless:25.0 .
 FROM --platform=linux/amd64 ubuntu:24.04
 USER root
 ARG DEBIAN_FRONTEND=noninteractive
