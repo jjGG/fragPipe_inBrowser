@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Support native local FragPipe 25.0 execution (`FRAGPIPE_LOCAL_BIN`, including Windows `fragpipe.bat --headless`) alongside the Linux Docker worker and simulation mode, fix `/data` virtual path resolution on Windows Python 3.12, and add `--host` to the `fragpipe-web` CLI.
+- Support native local FragPipe 25.0 execution (`FRAGPIPE_LOCAL_BIN`, including Windows `fragpipe.bat --headless` with automatic bundled `jre` Java 17 selection) alongside the Linux Docker worker and simulation mode, fix `/data` virtual path resolution on Windows Python 3.12, and add `--host` to the `fragpipe-web` CLI.
 - Browse and create subfolders in the configured work folder when saving a manifest. Remember the last save folder and show the saved path in the browser.
 - Choose a job output folder on the Run tab. New jobs default to the last manifest save folder, and resumed jobs use their original directory.
 - Restore FragPipe 25.0's top tabs, icons, compact settings panels and LC-MS assignment controls. Keep preset favorites, file filtering, raw parameters and generated-file previews available in the browser.

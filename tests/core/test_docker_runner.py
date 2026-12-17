@@ -219,18 +219,45 @@ async def test_native_local_fragpipe_execution_and_resolution(
     assert job.execution_mode == "local"
     assert job.status == "COMPLETED"
     assert lines[0].startswith("[LOCAL]")
+    assert launch.call_args.kwargs["env"] is None
     root = Path(job.job_dir)
     assert str(tmp_path / "sample.raw") in (root / "fragpipe-files.fp-manifest").read_text()
     assert f"database.db-path={tmp_path / 'ref.fa'}" in (root / "fragpipe.workflow").read_text()
 
+
+async def test_native_local_fragpipe_bundled_jre_and_resume(
+    request_data: runner.JobSubmissionRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("FRAGPIPE_ENABLE_DOCKER_EXEC", raising=False)
+    fp_home = tmp_path / "FragPipe-25.0"
+    (fp_home / "bin").mkdir(parents=True)
+    (fp_home / "jre" / "bin").mkdir(parents=True)
+    bat = fp_home / "bin" / "fragpipe.bat"
+    bat.touch()
+    monkeypatch.setenv("FRAGPIPE_LOCAL_BIN", str(bat))
+    monkeypatch.setenv("JAVA_HOME", "/legacy/java-8")
+    manager = runner.JobManager(tmp_path)
+    request_data.execution_mode = "local"
+    launch = AsyncMock()
+    proc = launch.return_value
+    proc.stdout.readline.side_effect = [b"Started with bundled JRE 17\n", b""]
+    proc.wait.return_value = 0
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", launch)
+    job = await manager.submit_job(request_data)
+    lines = await wait_for_logs(manager, job.job_id)
+    assert job.status == "COMPLETED"
+    assert any("Using bundled Java runtime:" in line for line in lines)
+    passed_env = launch.call_args.kwargs["env"]
+    assert passed_env is not None
+    assert passed_env["JAVA_HOME"] == str((fp_home / "jre").resolve())
+    assert passed_env["PATH"].startswith(str((fp_home / "jre" / "bin").resolve()))
+
     # Resume preview & failure if executable disappears before _execute_local runs
     job.status = "FAILED"
-    request_data.execution_mode = "local"
     request_data.dry_run = False
     request_data.resume = True
     request_data.resume_job_id = job.job_id
-    monkeypatch.setattr(runner, "resolve_local_fragpipe", lambda: str(bat))
-    resumed_plan = runner.build_execution_preview(request_data, tmp_path, root)
+    resumed_plan = runner.build_execution_preview(request_data, tmp_path, Path(job.job_dir))
     assert "--resume" in resumed_plan.headless_cli
     assert "--dry-run" not in resumed_plan.headless_cli
     calls = iter([str(bat), str(bat), None])

@@ -139,6 +139,17 @@ def _effective_mode(requested: str) -> str:
     return "docker"
 
 
+def _local_java_env(executable: str) -> dict[str, str] | None:
+    """Prefer FragPipe's bundled Java 17 runtime over any legacy system JAVA_HOME."""
+    jre = Path(executable).resolve().parent.parent / "jre"
+    if not (jre / "bin").is_dir():
+        return None
+    env = os.environ.copy()
+    env["JAVA_HOME"] = str(jre)
+    env["PATH"] = f"{jre / 'bin'}{os.pathsep}{env.get('PATH', '')}".rstrip(os.pathsep)
+    return env
+
+
 def _local_command(job_dir: Path, req: JobSubmissionRequest, executable: str) -> list[str]:
     """Build the native host FragPipe headless command vector."""
     cmd = [
@@ -704,15 +715,25 @@ class JobManager:
             message = "Local FragPipe executable became unavailable."
             raise RuntimeError(message)
         cmd = _local_command(job_dir, req, executable)
+        env = _local_java_env(executable)
+        if env is not None:
+            self._emit_log(job_id, f"[LOCAL] Using bundled Java runtime: {env['JAVA_HOME']}")
         await self._stream_subprocess(
             job_id,
             cmd,
             header=f"[LOCAL] Launching FragPipe executable {executable}...",
             label="Local FragPipe process",
+            env=env,
         )
 
     async def _stream_subprocess(
-        self, job_id: str, cmd: list[str], *, header: str, label: str
+        self,
+        job_id: str,
+        cmd: list[str],
+        *,
+        header: str,
+        label: str,
+        env: dict[str, str] | None = None,
     ) -> None:
         self._emit_log(job_id, header)
         self._emit_log(job_id, "  $ " + " ".join(shlex.quote(c) for c in cmd))
@@ -721,6 +742,7 @@ class JobManager:
             *cmd,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
+            env=env,
         )
         self._procs[job_id] = proc
         if proc.stdout is None:
