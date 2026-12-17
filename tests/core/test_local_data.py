@@ -33,7 +33,9 @@ def test_browse_host_paths_and_bruker_bundles(tmp_path: Path, monkeypatch: pytes
         "set/a.mzML",
     ]
     assert data.worker_run("/host/project/set/a.mzML") == "/data/set/a.mzML"
+    assert data.worker_run("/data/set/a.mzML") == "/data/set/a.mzML"
     assert data.worker_run("bruker.d") == "/data/bruker.d"
+    assert data.host_run("/data/set/a.mzML") == str(tmp_path / "set" / "a.mzML")
     for invalid in (
         "../extra.raw",
         "outside\tfoo.raw",
@@ -54,9 +56,12 @@ def test_fasta_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     db = tmp_path / "prepared"
     db.mkdir()
     (db / "good.fas").touch()
+    (root / "plain.fasta").touch()
     (root / "test.fa.gz").touch()
     (db / "linked.fasta").symlink_to(root / "test.fa.gz")
     assert data.worker_fasta(str(db / "good.fas"), db) == str(db / "good.fas")
+    assert data.worker_fasta("/data/plain.fasta", db) == "/data/plain.fasta"
+    assert data.host_fasta("/data/plain.fasta", db) == str(root / "plain.fasta")
     for invalid in ("test.fa.gz", "unknown.fasta", str(db / "linked.fasta")):
         with pytest.raises(ValueError, match=r"compressed|unavailable|outside"):
             data.worker_fasta(invalid, db)

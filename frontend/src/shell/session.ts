@@ -91,6 +91,7 @@ export class Session {
       api.listWorkflows(),
     ])
     this.config = config
+    if (!config.docker_exec_enabled && config.local_exec_enabled) this.mode = 'local'
     this.manifestFolder = localStorage.getItem(this.manifestFolderKey) ?? '/work'
     this.schema = schema
     this.presets = presets
@@ -247,7 +248,9 @@ export class Session {
   }
   get outputPath() {
     const resumeJob = this.jobs.list.find((job) => job.job_id === this.resumeId)
-    return resumeJob?.job_dir ?? this.config.jobs_mount + this.outputFolder.slice('/work'.length)
+    const suffix = this.outputFolder.slice('/work'.length)
+    const sep = this.config.jobs_mount.includes('\\') ? suffix.replaceAll('/', '\\') : suffix
+    return resumeJob?.job_dir ?? this.config.jobs_mount + sep
   }
   async saveWorkflow() {
     const { name } = this.workflow
@@ -322,10 +325,14 @@ export class Session {
     }
   }
   get canSubmit() {
+    const ready =
+      this.mode === 'simulate' ||
+      (this.mode === 'docker' && this.config.docker_exec_enabled) ||
+      (this.mode === 'local' && this.config.local_exec_enabled)
     return (
       this.preview &&
       !this.submitting &&
-      (this.mode === 'simulate' || this.config.docker_exec_enabled) &&
+      ready &&
       !this.preview.validation_issues.some((i) => i.severity === 'error')
     )
   }

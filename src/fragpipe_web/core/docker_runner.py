@@ -65,7 +65,9 @@ class JobSubmissionRequest(BaseModel):
     ram_gb: int = Field(32, alias="ramGb", ge=0)
     dry_run: bool = Field(False, alias="dryRun")
     resume: bool = Field(False, alias="resume")
-    execution_mode: Literal["docker", "simulate", "auto"] = Field("auto", alias="executionMode")
+    execution_mode: Literal["docker", "local", "simulate", "auto"] = Field(
+        "auto", alias="executionMode"
+    )
     resume_job_id: str | None = Field(None, alias="resumeJobId")
     output_folder: str = Field(str(local_data.WORK_BROWSER_ROOT), alias="outputFolder")
 
@@ -100,6 +102,64 @@ class JobStatusRecord(BaseModel):
     active_tools: list[str]
     log_lines: list[str] = Field(default_factory=list[str])
     output_files: list[JobOutputFile] = Field(default_factory=list[JobOutputFile])
+
+
+def resolve_local_fragpipe() -> str | None:
+    """Locate a native host FragPipe CLI launcher from FRAGPIPE_LOCAL_BIN or PATH."""
+    if "FRAGPIPE_LOCAL_BIN" in os.environ:
+        configured = os.environ["FRAGPIPE_LOCAL_BIN"].strip()
+        if not configured:
+            return None
+        target = Path(configured).expanduser()
+        candidates = (
+            (
+                target / "bin" / "fragpipe.bat",
+                target / "bin" / "fragpipe",
+                target / "fragpipe.bat",
+                target / "fragpipe",
+            )
+            if target.is_dir()
+            else (target.with_suffix(".bat"), target)
+        )
+        for item in candidates:
+            if item.is_file():
+                return str(item)
+        return None
+    return shutil.which("fragpipe.bat") or shutil.which("fragpipe")
+
+
+def _effective_mode(requested: str) -> str:
+    """Resolve 'auto' to Docker, native local FragPipe, or Docker fallback."""
+    if requested != "auto":
+        return requested
+    if os.environ.get("FRAGPIPE_ENABLE_DOCKER_EXEC") == "1":
+        return "docker"
+    if resolve_local_fragpipe() is not None:
+        return "local"
+    return "docker"
+
+
+def _local_command(job_dir: Path, req: JobSubmissionRequest, executable: str) -> list[str]:
+    """Build the native host FragPipe headless command vector."""
+    cmd = [
+        executable,
+        "--headless",
+        "--workflow",
+        str(job_dir / "fragpipe.workflow"),
+        "--manifest",
+        str(job_dir / "fragpipe-files.fp-manifest"),
+        "--workdir",
+        str(job_dir / "output"),
+        "--threads",
+        str(req.threads),
+        "--ram",
+        str(req.ram_gb),
+    ]
+    if req.resume:
+        cmd.append("--resume")
+    if req.dry_run:
+        cmd.append("--dry-run")
+    return cmd
 
 
 def _docker_command(
@@ -159,17 +219,19 @@ def _execution_workflow(params: dict[str, str], preset: str) -> str:
     return text
 
 
-def _local_inputs(req: JobSubmissionRequest, issues: list[ValidationIssue]) -> None:
-    """Map local input paths to the worker before writing the workflow and manifest."""
+def _local_inputs(req: JobSubmissionRequest, issues: list[ValidationIssue], *, host: bool) -> None:
+    """Map local input paths to the worker or host before writing the workflow and manifest."""
+    map_run = local_data.host_run if host else local_data.worker_run
+    map_fasta = local_data.host_fasta if host else local_data.worker_fasta
     for row in req.manifest:
         try:
-            row.path = local_data.worker_run(row.path.strip())
+            row.path = map_run(row.path.strip())
         except ValueError as exc:
             issues.append(ValidationIssue(severity="error", target="manifest", message=str(exc)))
     key = "database.db-path"
     if path := str(req.params.get(key, "")).strip():
         try:
-            req.params[key] = local_data.worker_fasta(path, fasta_manager.DEFAULT_DB_WORKSPACE)
+            req.params[key] = map_fasta(path, fasta_manager.DEFAULT_DB_WORKSPACE)
         except ValueError as exc:
             issues.append(ValidationIssue(severity="error", target=key, message=str(exc)))
 
@@ -186,8 +248,9 @@ def build_execution_preview(
     req: JobSubmissionRequest, jobs_root: Path = DEFAULT_JOBS_ROOT, job_dir: Path | None = None
 ) -> ExecutionPlanPreview:
     """Validate local paths and show the inputs and commands before submission."""
+    mode = _effective_mode(req.execution_mode)
     issues: list[ValidationIssue] = []
-    _local_inputs(req, issues)
+    _local_inputs(req, issues, host=mode == "local")
     str_params = normalize_gui_invariants(req.params)
     wf_text = _execution_workflow(str_params, req.workflow_preset)
     manifest_text = serialize_manifest_text(req.manifest)
@@ -207,9 +270,12 @@ def build_execution_preview(
             )
             job_dir = jobs_root / "preview_job"
     headless, docker = _docker_command(job_dir, req, jobs_root)
+    if mode == "local":
+        headless = _local_command(job_dir, req, resolve_local_fragpipe() or "fragpipe")
+    workdir = str(job_dir / "output") if mode == "local" else "/job/output"
     active_tools = detect_active_tools(str_params)
     dag_steps = build_pipeline_dag_preview(
-        str_params, req.manifest, req.threads, req.ram_gb, "/job/output"
+        str_params, req.manifest, req.threads, req.ram_gb, workdir
     )
     issues.extend(validate_inputs(str_params, req.manifest, req.tmt_annotations))
 
@@ -228,10 +294,11 @@ def build_execution_preview(
 def detect_runtime_info() -> dict[str, Any]:
     """Describe the worker configuration and supported tools for the Config tab."""
     docker_bin = shutil.which("docker")
-    local_fp = os.environ.get("FRAGPIPE_LOCAL_BIN") or shutil.which("fragpipe")
+    local_fp = resolve_local_fragpipe()
     return {
         "fragpipe_target_version": "25.0",
         "docker_exec_enabled": os.environ.get("FRAGPIPE_ENABLE_DOCKER_EXEC") == "1",
+        "local_exec_enabled": local_fp is not None,
         "docker_cli_found": docker_bin is not None,
         "docker_bin_path": docker_bin or "not found in PATH",
         "docker_image": DEFAULT_DOCKER_IMAGE,
@@ -468,12 +535,25 @@ class JobManager:
         if q in subs:
             subs.remove(q)
 
-    async def submit_job(self, req: JobSubmissionRequest) -> JobStatusRecord:
-        """Validate inputs and schedule a new or resumed job."""
-        mode = "docker" if req.execution_mode == "auto" else req.execution_mode
+    def _check_mode_enabled(self, mode: str) -> str | None:
         if mode == "docker" and os.environ.get("FRAGPIPE_ENABLE_DOCKER_EXEC") != "1":
             message = "Docker execution is disabled. Enable the worker or select simulation."
             raise ValueError(message)
+        if mode == "local":
+            executable = resolve_local_fragpipe()
+            if not executable:
+                message = (
+                    "Local FragPipe executable not found."
+                    " Set FRAGPIPE_LOCAL_BIN in .env or select simulation."
+                )
+                raise ValueError(message)
+            return executable
+        return None
+
+    async def submit_job(self, req: JobSubmissionRequest) -> JobStatusRecord:
+        """Validate inputs and schedule a new or resumed job."""
+        mode = _effective_mode(req.execution_mode)
+        local_bin = self._check_mode_enabled(mode)
         if req.resume:
             previous = self._jobs.get(req.resume_job_id or "")
             if (
@@ -518,6 +598,8 @@ class JobManager:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(content, encoding="utf-8")
         headless, docker = _docker_command(job_dir, req, self.jobs_root)
+        if local_bin:
+            headless = _local_command(job_dir, req, local_bin)
 
         record = JobStatusRecord(
             job_id=job_id,
@@ -584,6 +666,8 @@ class JobManager:
         try:
             if job.execution_mode == "docker":
                 await self._execute_docker(job_id, req, job_dir)
+            elif job.execution_mode == "local":
+                await self._execute_local(job_id, req, job_dir)
             else:
                 await self._execute_simulation(job_id, req, str_params, job_dir, out_dir)
 
@@ -607,8 +691,30 @@ class JobManager:
 
     async def _execute_docker(self, job_id: str, req: JobSubmissionRequest, job_dir: Path) -> None:
         _, cmd = _docker_command(job_dir, req, self.jobs_root)
+        await self._stream_subprocess(
+            job_id,
+            cmd,
+            header=f"[DOCKER] Launching container {DEFAULT_DOCKER_IMAGE}...",
+            label="FragPipe Docker container",
+        )
 
-        self._emit_log(job_id, f"[DOCKER] Launching container {DEFAULT_DOCKER_IMAGE}...")
+    async def _execute_local(self, job_id: str, req: JobSubmissionRequest, job_dir: Path) -> None:
+        executable = resolve_local_fragpipe()
+        if not executable:
+            message = "Local FragPipe executable became unavailable."
+            raise RuntimeError(message)
+        cmd = _local_command(job_dir, req, executable)
+        await self._stream_subprocess(
+            job_id,
+            cmd,
+            header=f"[LOCAL] Launching FragPipe executable {executable}...",
+            label="Local FragPipe process",
+        )
+
+    async def _stream_subprocess(
+        self, job_id: str, cmd: list[str], *, header: str, label: str
+    ) -> None:
+        self._emit_log(job_id, header)
         self._emit_log(job_id, "  $ " + " ".join(shlex.quote(c) for c in cmd))
 
         proc = await asyncio.create_subprocess_exec(
@@ -618,7 +724,7 @@ class JobManager:
         )
         self._procs[job_id] = proc
         if proc.stdout is None:
-            message = "Cannot stream Docker logs without stdout."
+            message = "Cannot stream process logs without stdout."
             raise RuntimeError(message)
         while True:
             raw_line = await proc.stdout.readline()
@@ -628,7 +734,7 @@ class JobManager:
 
         rc = await proc.wait()
         if rc != 0:
-            message = f"FragPipe Docker container exited with non-zero code {rc}"
+            message = f"{label} exited with non-zero code {rc}"
             raise RuntimeError(message)
 
     async def _execute_simulation(

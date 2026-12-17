@@ -24,7 +24,7 @@ def host_data_directory() -> Path:
 HOST_DATA = host_data_directory()
 # Compose mounts the host folder read-only in the browser service.
 DATA_ROOT = Path(os.environ.get("FRAGPIPE_DATA_ROOT", HOST_DATA)).resolve()
-WORKER_DATA = Path("/data")
+WORKER_DATA = PurePosixPath("/data")
 WORK_BROWSER_ROOT = PurePosixPath("/work")
 RUN_FORMATS = (".raw", ".mzml", ".mzxml", ".mgf")
 GENERATED_RUNS = (
@@ -50,13 +50,16 @@ class Entry(BaseModel):
 
 def relative_data_path(path: str) -> Path:
     """Accept a path relative to the data root, a host path or a worker path."""
+    posix = PurePosixPath(path)
     candidate = Path(path)
-    if ".." in candidate.parts or any(c in path for c in "\t\n\r\0"):
+    if ".." in posix.parts or ".." in candidate.parts or any(c in path for c in "\t\n\r\0"):
         message = "Invalid path within the data folder."
         raise ValueError(message)
-    if not candidate.is_absolute():
+    if posix.is_relative_to(WORKER_DATA):
+        return Path(*posix.relative_to(WORKER_DATA).parts)
+    if not candidate.anchor:
         return candidate
-    for root in (HOST_DATA, WORKER_DATA):
+    for root in (HOST_DATA, DATA_ROOT):
         if candidate.is_relative_to(root):
             return candidate.relative_to(root)
     message = f"Select a file under {HOST_DATA} or /data."
@@ -148,7 +151,7 @@ def list_folder(folder: str, kind: FileKind, recursive: bool = False) -> list[En
                 entries.append(
                     Entry(
                         name=item.relative_to(directory).as_posix(),
-                        path=(WORKER_DATA / item.relative_to(DATA_ROOT)).as_posix(),
+                        path=(WORKER_DATA / item.relative_to(DATA_ROOT).as_posix()).as_posix(),
                         folder=is_folder,
                         size=None if item.is_dir() else item.stat().st_size,
                     )
@@ -172,21 +175,41 @@ def resolve_fasta(path: str, workspace: Path) -> Path:
     return item
 
 
-def worker_run(path: str) -> str:
-    """Validate a run on disk and return its canonical path in the worker."""
+def _checked_run(path: str) -> Path:
     item = resolve_data(path)
     if not _selectable(item, "runs"):
         message = f"LC-MS input unavailable or unsupported: {path}"
         raise ValueError(message)
-    return (WORKER_DATA / item.relative_to(DATA_ROOT)).as_posix()
+    return item
 
 
-def worker_fasta(path: str, workspace: Path) -> str:
-    """Return a path readable by the worker, after checking the database exists."""
+def worker_run(path: str) -> str:
+    """Validate a run on disk and return its canonical path in the worker."""
+    item = _checked_run(path)
+    return (WORKER_DATA / item.relative_to(DATA_ROOT).as_posix()).as_posix()
+
+
+def host_run(path: str) -> str:
+    """Validate a run on disk and return its native host path for local execution."""
+    return str(_checked_run(path))
+
+
+def _checked_fasta(path: str, workspace: Path) -> Path:
     item = resolve_fasta(path, workspace)
     if item.suffix.lower() == ".gz":
         message = "Prepare compressed FASTA files in the Database tab before running."
         raise ValueError(message)
+    return item
+
+
+def worker_fasta(path: str, workspace: Path) -> str:
+    """Return a path readable by the worker, after checking the database exists."""
+    item = _checked_fasta(path, workspace)
     if item.is_relative_to(workspace):
         return str(item)
-    return (WORKER_DATA / item.relative_to(DATA_ROOT)).as_posix()
+    return (WORKER_DATA / item.relative_to(DATA_ROOT).as_posix()).as_posix()
+
+
+def host_fasta(path: str, workspace: Path) -> str:
+    """Return the native host path to a validated uncompressed FASTA database."""
+    return str(_checked_fasta(path, workspace))

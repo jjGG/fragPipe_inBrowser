@@ -208,7 +208,11 @@ export function config(s: Session) {
         <h2>Configuration</h2>
         FragPipe v${c.fragpipe_target_version}
       </div>
-      <b class="push">Docker execution ${c.docker_exec_enabled ? 'enabled' : 'disabled'}</b>
+      <b class="push">${
+        c.local_exec_enabled && !c.docker_exec_enabled
+          ? 'Local FragPipe enabled'
+          : `Docker execution ${c.docker_exec_enabled ? 'enabled' : 'disabled'}`
+      }</b>
     </div>
     <section>
       <h2>Engines</h2>
@@ -246,6 +250,7 @@ export function config(s: Session) {
           'Worker image': c.docker_image,
           'Docker CLI': c.docker_bin_path,
           'Worker executable': c.container_fragpipe_bin,
+          'Local executable': c.local_fragpipe_bin || 'None',
           'External tools': c.external_tools_mount || 'None',
         }).map(
           ([label, v]) =>

@@ -15,10 +15,10 @@ app = cyclopts.App(name="fragpipe-web")
 
 
 @app.default
-def serve(*, port: int = 8000) -> int:
-    """Serve the local UI and API on the loopback interface."""
-    logger.info("Opening FragPipe on http://127.0.0.1:{}", port)
-    uvicorn.run("fragpipe_web.main:app", host="127.0.0.1", port=port)
+def serve(*, host: str = "127.0.0.1", port: int = 8000) -> int:
+    """Serve the local UI and API on the chosen interface (loopback by default)."""
+    logger.info("Opening FragPipe on http://{}:{}", host, port)
+    uvicorn.run("fragpipe_web.main:app", host=host, port=port)
     return 0
 
 

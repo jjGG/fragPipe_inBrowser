@@ -52,6 +52,7 @@ async def test_local_job_docker_boundary(
     (tmp_path / "DIA results, set 1").mkdir()
     request_data.output_folder = "/work/DIA results, set 1"
     monkeypatch.delenv("FRAGPIPE_ENABLE_DOCKER_EXEC", raising=False)
+    monkeypatch.setenv("FRAGPIPE_LOCAL_BIN", "")
     with pytest.raises(ValueError, match="disabled"):
         await manager.submit_job(request_data)
     monkeypatch.setenv("FRAGPIPE_ENABLE_DOCKER_EXEC", "1")
@@ -177,3 +178,64 @@ async def test_cancel_worker(
     await manager.cancel_job(job.job_id)
     process.terminate.assert_called_once()
     assert job.status == "CANCELLED"
+
+
+async def test_native_local_fragpipe_execution_and_resolution(
+    request_data: runner.JobSubmissionRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("FRAGPIPE_ENABLE_DOCKER_EXEC", raising=False)
+    monkeypatch.setenv("FRAGPIPE_LOCAL_BIN", "   ")
+    assert runner.resolve_local_fragpipe() is None
+    manager = runner.JobManager(tmp_path)
+    request_data.execution_mode = "local"
+    with pytest.raises(ValueError, match="FRAGPIPE_LOCAL_BIN"):
+        await manager.submit_job(request_data)
+
+    monkeypatch.setenv("FRAGPIPE_LOCAL_BIN", str(tmp_path / "missing_fragpipe"))
+    assert runner.resolve_local_fragpipe() is None
+
+    # Directory containing bin/fragpipe.bat should resolve to bin/fragpipe.bat
+    fp_home = tmp_path / "FragPipe-25.0"
+    (fp_home / "bin").mkdir(parents=True)
+    bat = fp_home / "bin" / "fragpipe.bat"
+    exe = fp_home / "bin" / "fragpipe.exe"
+    bat.touch()
+    exe.touch()
+    monkeypatch.setenv("FRAGPIPE_LOCAL_BIN", str(fp_home))
+    assert runner.resolve_local_fragpipe() == str(bat)
+    # Pointing to fragpipe.exe prefers sibling fragpipe.bat for headless console streaming
+    monkeypatch.setenv("FRAGPIPE_LOCAL_BIN", str(exe))
+    assert runner.resolve_local_fragpipe() == str(bat)
+
+    # Auto mode selects 'local' when Docker exec is disabled and FRAGPIPE_LOCAL_BIN is valid
+    request_data.execution_mode = "auto"
+    launch = AsyncMock()
+    proc = launch.return_value
+    proc.stdout.readline.side_effect = [b"Local FragPipe v25.0 finished\n", b""]
+    proc.wait.return_value = 0
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", launch)
+    job = await manager.submit_job(request_data)
+    lines = await wait_for_logs(manager, job.job_id)
+    assert job.execution_mode == "local"
+    assert job.status == "COMPLETED"
+    assert lines[0].startswith("[LOCAL]")
+    root = Path(job.job_dir)
+    assert str(tmp_path / "sample.raw") in (root / "fragpipe-files.fp-manifest").read_text()
+    assert f"database.db-path={tmp_path / 'ref.fa'}" in (root / "fragpipe.workflow").read_text()
+
+    # Resume preview & failure if executable disappears before _execute_local runs
+    job.status = "FAILED"
+    request_data.execution_mode = "local"
+    request_data.dry_run = False
+    request_data.resume = True
+    request_data.resume_job_id = job.job_id
+    monkeypatch.setattr(runner, "resolve_local_fragpipe", lambda: str(bat))
+    resumed_plan = runner.build_execution_preview(request_data, tmp_path, root)
+    assert "--resume" in resumed_plan.headless_cli
+    assert "--dry-run" not in resumed_plan.headless_cli
+    calls = iter([str(bat), str(bat), None])
+    monkeypatch.setattr(runner, "resolve_local_fragpipe", lambda: next(calls))
+    vanished = await manager.submit_job(request_data)
+    await wait_for_logs(manager, vanished.job_id)
+    assert vanished.status == "FAILED"
+    assert "unavailable" in vanished.log_lines[-1]

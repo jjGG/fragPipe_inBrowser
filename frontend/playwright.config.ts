@@ -38,6 +38,7 @@ export default defineConfig({
     url: baseURL + '/api/health',
     env: {
       FRAGPIPE_ENABLE_DOCKER_EXEC: '0',
+      FRAGPIPE_LOCAL_BIN: '',
       FRAGPIPE_DATA_DIR: data,
       FRAGPIPE_DATA_ROOT: data,
       FRAGPIPE_DB_WORKSPACE: resolve(root, 'db'),

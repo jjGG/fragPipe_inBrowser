@@ -11,7 +11,7 @@ function preview(s: Session) {
     'run.workflow': plan.workflow_text,
     'run.fp-manifest': plan.manifest_text,
     ...plan.tmt_annotations,
-    Commands: plan.headless_cli + '\n\n' + plan.docker_cli,
+    Commands: s.mode === 'local' ? plan.headless_cli : plan.headless_cli + '\n\n' + plan.docker_cli,
   }
   const tab = Object.hasOwn(files, s.previewTab) ? s.previewTab : 'Steps'
   return html`<div class="issues">
@@ -109,7 +109,11 @@ function queue(s: Session) {
         ${
           j
             ? html`<b
-                  >${j.execution_mode === 'simulate' ? 'Simulation · synthetic output' : 'Docker'} ·
+                  >${j.execution_mode === 'simulate'
+                    ? 'Simulation · synthetic output'
+                    : j.execution_mode === 'local'
+                      ? 'Local FragPipe'
+                      : 'Docker'} ·
                   ${j.status}</b
                 >
                 <button
@@ -201,7 +205,13 @@ export function run(s: Session) {
       </div>
     </div>
     <div class="toolbar">
-      <small>${s.config.docker_exec_enabled ? 'Worker enabled' : 'Docker execution disabled'}</small>
+      <small>${
+        s.config.local_exec_enabled && !s.config.docker_exec_enabled
+          ? 'Local FragPipe enabled'
+          : s.config.docker_exec_enabled
+            ? 'Worker enabled'
+            : 'Docker execution disabled'
+      }</small>
       <label
         >Mode<select
           @change=${(e: Event) => {
@@ -211,6 +221,11 @@ export function run(s: Session) {
           }}
         >
           <option value="docker" .selected=${s.mode === 'docker'}>Docker worker</option>
+          ${
+            s.config.local_exec_enabled || s.mode === 'local'
+              ? html`<option value="local" .selected=${s.mode === 'local'}>Local FragPipe</option>`
+              : nothing
+          }
           <option value="simulate" .selected=${s.mode === 'simulate'}>
             Simulation · synthetic output
           </option>

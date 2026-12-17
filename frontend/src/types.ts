@@ -209,6 +209,7 @@ export interface EngineTile {
 export interface RuntimeConfig {
   fragpipe_target_version: string
   docker_exec_enabled?: boolean
+  local_exec_enabled?: boolean
   docker_cli_found: boolean
   docker_bin_path: string
   docker_image: string

@@ -56,6 +56,8 @@ docker compose -f docker-compose.yml -f docker-compose.worker.yml up -d --build
 
 When running the web app with uv instead, start it with `FRAGPIPE_ENABLE_DOCKER_EXEC=1 uv run --frozen fragpipe-web` after building the worker. Docker must be running. An optional `FRAGPIPE_TOOLS_FOLDER` on the host is mounted at `/opt/diann` for DIA-NN.
 
+On Windows (including Windows Server machines without WSL2 or Docker Desktop) or Linux hosts with a native FragPipe 25.0 installation, set `FRAGPIPE_LOCAL_BIN` in `.env` to the installation directory or `bin/fragpipe.bat` (`bin/fragpipe` on Linux) and run `uv run --frozen fragpipe-web` (pass `--host 0.0.0.0` only on a trusted internal network to share the session across machines). The **Run** tab selects **Local FragPipe** automatically and executes `fragpipe --headless` directly against native host paths.
+
 Keep the service on loopback and use trusted local workflows. The Compose override grants access to the Docker socket. The web service mounts the data read-only. The worker needs write access for intermediate files and FASTA indexes alongside the inputs. Use a writable working copy when original data must stay unchanged. The worker targets Linux x86-64 and some tools, particularly FragCast, may fail under Apple Silicon emulation.
 
 ## Development and verification
