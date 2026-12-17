@@ -3,25 +3,20 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.web
-      args:
-        INSTALL_BFABRIC: "0" # Set to "1" at FGCZ to install bfabricPy for live SOAP/REST calls
     ports:
-      - "8000:8000"
+      - "127.0.0.1:${FRAGPIPE_PORT:-8000}:8000"
     environment:
-      - BFABRIC_MODE=mock # Switch to "live" in FGCZ production
-      - BFABRIC_URL=https://fgcz-bfabric.uzh.ch/bfabric
-      - BFABRIC_STORAGE_ID=12
-      - BFABRIC_APP_ID=412
-      - FRAGPIPE_ENABLE_DOCKER_EXEC=0 # Switch to "1" when fgcz/fragpipe-headless:25.0 is built on host
-      - FRAGPIPE_DOCKER_IMAGE=fgcz/fragpipe-headless:25.0
-      - FRAGPIPE_CONTAINER_BIN=/fragpipe_bin/current/bin/fragpipe
-      - FRAGPIPE_HOST_JOBS_DIR=${PWD}/jobs_workspace
-      - FRAGPIPE_HOST_DB_WORKSPACE=${PWD}/databases_workspace
-      - FRAGPIPE_DATA_MOUNT=${PWD}/sample_data
-      - FRAGPIPE_DB_MOUNT=
-      - FRAGPIPE_DB_WORKSPACE=/app/databases_workspace
+      FRAGPIPE_DATA_DIR: ${FRAGPIPE_DATA_DIR:-${PWD}/sample_data}
+      FRAGPIPE_HOST_JOBS_DIR: ${FRAGPIPE_JOBS_DIR:-${PWD}/jobs_workspace}
+      FRAGPIPE_HOST_DB_WORKSPACE: ${PWD}/databases_workspace
+      FRAGPIPE_DOCKER_IMAGE: ${FRAGPIPE_DOCKER_IMAGE:-fragpipe-headless:25.0}
+      FRAGPIPE_TOOLS_FOLDER: ${FRAGPIPE_TOOLS_FOLDER:-}
     volumes:
-      - ./jobs_workspace:/app/jobs_workspace
+      - ${FRAGPIPE_JOBS_DIR:-${PWD}/jobs_workspace}:/app/jobs_workspace
       - ./databases_workspace:/app/databases_workspace
-      # Uncomment on Mac or FGCZ Linux host to allow launching real headless FragPipe v25.0 worker containers:
-      # - /var/run/docker.sock:/var/run/docker.sock
+      - type: bind
+        source: ${FRAGPIPE_DATA_DIR:-${PWD}/sample_data}
+        target: /data
+        read_only: true
+        bind:
+          create_host_path: false

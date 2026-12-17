@@ -1,0 +1,785 @@
+{
+  "Basic-Search.workflow": {
+    "sha256": "8b4d9420fa3a318221464e53eff420edf044eeaee1e8cd1051bb81b8f41b08d8",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "DIA-EmpLib.workflow": {
+    "sha256": "6aa9c421fd9cb6f01536fb03f8f876cfaba85daa124571648d7fb608fcb90835",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "DIA-EmpLib_Phospho.workflow": {
+    "sha256": "18f2b0ecc896c2d06b357f5d5370a89c84ab36e970b1005f56cd30c53200d237",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "DIA-EmpLib_Ubiq.workflow": {
+    "sha256": "9fa85344475f89b5d0deb76b1e62e4e52a69dd3ab67ddf06572a1162ed307dec",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "DIA-PredLib.workflow": {
+    "sha256": "d04e39aa658ccbd54d5fb0c71b63b3298981887b01931bffc01160424517a16d",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "DIA-TL-PredLib_Phospho.workflow": {
+    "sha256": "ce0ef7f2213422eafbb14caf1a6b036fa8bd34ec33755df3c6a7f6626f41e170",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "Diagnostic-ion-mining.workflow": {
+    "sha256": "5305da2c465b0e67f6f90ad07be951d36cd248aa9fe75441716cbd45cd13fd02",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "FPOP.workflow": {
+    "sha256": "958e18870e565585ac2bb70c1437f28cda541f85939985483e6611db0a2def4b",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "HiP-Frag.workflow": {
+    "sha256": "7295f7a870adf13e2ce90cf364fafc5e3f473ce5b6d8528dea4f5b8c76dc6c90",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "LFQ-MBR.workflow": {
+    "sha256": "9127ea513a8536a45928b05bad924f1f1cf407db537a877e6e9d88a8854e56eb",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "LFQ-phospho.workflow": {
+    "sha256": "ccee7ed8f5d25b91070748f33bd10a1666bd191b40bab1865501b1f0667b4875",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "LFQ-ubiquitin.workflow": {
+    "sha256": "c87ccf174c6b5d47789acdfde0ab49883b41f41789f6a1cf037257032d954acc",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "Labile_ADP-ribosylation.workflow": {
+    "sha256": "01335bb9417bfe5203c3e5061ac0cb5d923650f3f8be8e43e937b117b90c8c84",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "Labile_phospho.workflow": {
+    "sha256": "0b289213583dea46045df98966890411343122ac25e1e44f335dd2459decffa2",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "Mass-Offset-CommonPTMs.workflow": {
+    "sha256": "b99ee7474656b03105084e6556b22e3fe41b24164b390fcd1d67e27f77cfb3fe",
+    "replacements": [
+      [
+        266,
+        "msfragger.output_format=pepXML_pin"
+      ],
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "MultiplexedDIA-EmpLib.workflow": {
+    "sha256": "ccc6620dec9b5509aeef97f3f12ca52b34262a7bc5f486b302da1cf3bb60c6d3",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "MultiplexedDIA-TL-PredLib.workflow": {
+    "sha256": "31638d0de8de5eeb71e819d6585230dbe1d0998ecef80b175820a9e236f0fc23",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "Nonspecific-HLA-TMT10.workflow": {
+    "sha256": "acb39c8e25817ab272b14ff11adbf0e55ca261a28c2453ba72815f08f8db98fc",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "Nonspecific-HLA-customDB-groupFDR.workflow": {
+    "sha256": "0fab9f76a2c443fb4ca99c6506c6ce89fb7b18e08a0edb348d90406c73357be0",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "Nonspecific-HLA-denovo.workflow": {
+    "sha256": "d284b5779cc28752d27031896665d1cefc4d07ed79afab2c3e9547d1597b2704",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "Nonspecific-HLA-glyco.workflow": {
+    "sha256": "095eb1c2f6da96f726a6b715924141213d3160913f96281cb2030ecef2fcca89",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "Nonspecific-HLA-phospho.workflow": {
+    "sha256": "ca917d2baa9b4e2be1829fe102c383836349f8236563a860dbab8b7bc4509375",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "Nonspecific-HLA.workflow": {
+    "sha256": "b39fb6c009d4726cbb032d2ef4fa69b29bac9a6e84daad188f2502639bac5f84",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "Nonspecific-HLA_DIA.workflow": {
+    "sha256": "195d8a10e8064c4a684b0d3f709da1d00e83307e2c27a94557f69161ab4d30cd",
+    "replacements": [
+      [
+        495,
+        "workflow.description=<p dir\\=\"ltr\">HLA class I immunopeptidome profiling from DIA data using a screened predicted spectral library strategy (Screened PredLib). Only MSFragger candidates passing a liberal filter (including decoys) are predicted using FragCast fine-tuned on peptides identified at 1% FDR. FragDIA performs peptide-centric identification and quantification with 2-pass Library Refinement, at 1% precursor- and peptide-level FDR (global and run-specific). Narrow-window DIA (e.g., Astral) is searched directly with MSFragger-DIA; diaPASEF data are processed with diaTracer followed by MSFragger. Both routes are selected automatically. For wide-window Orbitrap or SCIEX DIA, manually enable DIA-Umpire.</p>\\n<p dir\\=\"ltr\">Screened PredLib is recommended over an empirical library (EmpLib) approach and identifies substantially more precursors. EmpLib is considerably faster, and the gap widens with diaPASEF data and with cohort size\\: the screened library is the union of MSFragger candidates over all runs, so it grows with the number of files and FragDIA time grows faster than the cohort does. For large diaPASEF cohorts EmpLib is the practical choice. To use EmpLib, uncheck Transfer Learning and Predicted Library in the Library Builder tab.</p>\\n<p dir\\=\"ltr\">MSFragger reports the top 3 matches per spectrum for DDA and DDA+, which keeps the screened library manageable for diaPASEF at a cost of roughly 3% of precursors; raise it to 5 for maximum sensitivity on small sets. Narrow-window DIA reports the top 5, where the setting has little effect on runtime. If the search is still too slow with diaPASEF, use EmpLib rather than trimming the library further, as that does not change how the runtime scales; with narrow-window DIA, reduce the maximum peptide length to 13.</p>\\n<p dir\\=\"ltr\">Nonspecific search, peptide length 7\\u201315 (increase to 25 for HLA class II). Cysteines are assumed unalkylated, with variable cysteinylation (C+119). For alkylated samples, add C+57, preferably as fixed (adjust cysteinylation to +61.98264 if fixed). For reduced and alkylated samples, cysteinylation can generally be omitted.</p>"
+      ],
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "Nonspecific-peptidome.workflow": {
+    "sha256": "5fecbbe12ed1d8cae6c0a07826dbb978fc2c15fa2ffc59199b4935b8d68c5c57",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "Open.workflow": {
+    "sha256": "d9b3a473c63196f09ba45f2fd1ac3564ce9f67124cde9b75efd4cfe83e22fdfb",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "SILAC3-phospho.workflow": {
+    "sha256": "6fdfd47698621d8be1f1cec713af8cbcea39b7adc5cd39d07e4346dc77fbf823",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "SILAC3.workflow": {
+    "sha256": "0138f2656ed7aed63f12b3e9046315134ec2a7081b998a815a4a1c8043bc701d",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "Stellar-DDA.workflow": {
+    "sha256": "272a5999159bf109c7280e02dfd061cb1e26ef99531b9fb86cc15361104fb87b",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "Stellar-GPFDIA.workflow": {
+    "sha256": "6b86e30fe31bb89fd6920721abd9a9d1babee339fbd563f6657a67817caa7756",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "TMT10-MS3-phospho.workflow": {
+    "sha256": "6e7af8120a42b0bb0e6bb945d297d4638bae82e26931af15fd85ada7648f071b",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "TMT10-MS3.workflow": {
+    "sha256": "47f8cee872d3579e4e005236199c8a2b61ec4cf1dd769c81abdad82ae200c81b",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "TMT10-Open.workflow": {
+    "sha256": "b42018b3b088d757b1f928f77af6e731efa400164aeaf0d726310fb5001eab63",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "TMT10-acetyl.workflow": {
+    "sha256": "b9326341dda593740620c8905bd590cda9cf44ae74a87f3fe00981e7ddafd767",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "TMT10-bridge.workflow": {
+    "sha256": "4a02eabeddaa17e85cf94f41fbe7c1aa64c65d7c32249a3ee6dc3d96e1648704",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "TMT10-phospho.workflow": {
+    "sha256": "a8caa73660bd2926875a1681c31166cd364283d85a6e58a9810ba2b717fc6c4e",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "TMT10-ubiquitination-K_tmt_or_ubiq.workflow": {
+    "sha256": "8e48e3e54ad1784b5a95d2874c4f9afd5e749ea0550c11188711c4e6efb32e7e",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "TMT10-ubiquitination-K_tmt_plus_ubiq.workflow": {
+    "sha256": "37d94048fdfde7baa292489e1278a08cef06a709f8d35f63e4cec33b56475b3a",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "TMT10.workflow": {
+    "sha256": "b2996bfccd79eaad495fac505d4d17ebf3288c062c4c94f4bf1c25d6c71ec26c",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "TMT16-MS3.workflow": {
+    "sha256": "91e8c933e2834b25429c2ac00c8e40487d4644c93ed470f8c780099b83bf434b",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "TMT16-acetyl.workflow": {
+    "sha256": "a6eec027642aa7ca5b0237bf03b96eae9020e6f56bb88853d81893fa020f8442",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "TMT16-phospho.workflow": {
+    "sha256": "d91d998fc1b15713c5b04a601d91cd12ecf83cae2f9ec10f5b1463c3b8e9eb32",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "TMT16-ubiquitination-K_tmt_or_ubiq.workflow": {
+    "sha256": "66f19edcf34a7a99772acfa0243a8ed13ccafeecf6da35ccfb222a0aadfa304c",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "TMT16-ubiquitination-K_tmt_plus_ubiq.workflow": {
+    "sha256": "58db354c51f658131fc73f86b735bbb43592c27ece460b8ea33d3c76bee490fc",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "TMT16.workflow": {
+    "sha256": "05a1da8a507b7ad01606e24cf4328e082e9173fbe79667dfbcbc96c78e766591",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "TMT18-Astral.workflow": {
+    "sha256": "6962fc5b759aa15fc0678da9dc644d585992e31424dda62a058f7c99b04aec3b",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "TMT35-Astral-HR.workflow": {
+    "sha256": "d1646513894a420a408343f8340f0f661d58a0568af20290d201c1d75b9356fe",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "TMT35.workflow": {
+    "sha256": "e62b32345612be965d11a70fcaafc03d5de675cc13d5a0c0852c886a4f21beab",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "XRNAX-MassOffset.workflow": {
+    "sha256": "5805411022396ee060a82f6822f0dae10499996a6c23257628378f02f02bbd79",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "chemprot-ABPP-IADTB-TMT16.workflow": {
+    "sha256": "a7b05336d5a6ef1100290b9373d8907388001d5c0e6f445ca7cbcb18f1f9218c",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "chemprot-ABPP-IADTB_DIA-EmpLib.workflow": {
+    "sha256": "e8e01518a3ff90489cddc963c2130e7cdbf24775ddda7c44e6643c87a360d2bd",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "chemprot-ABPP-IADTB_DIA-TL-PredLib.workflow": {
+    "sha256": "388a2c023c40ec050d0faa020336b57a5a127d51ca4a9d56077699fe841440ff",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "chemprot-ABPP-diaTOP.workflow": {
+    "sha256": "4c67948684223bf1e61aea81f52ffddac90617f392572151264c8b61036664e6",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "chemprot-ABPP-ipIAA.workflow": {
+    "sha256": "cf3c6ae13d66beb255221f7e5771eb29e9e693ff13714e0933e4dcfb13101e29",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "chemprot-ABPP-isoDTB.workflow": {
+    "sha256": "1f4b0c887486e997f3fd6a5be8cecc46aff8746881004c6f707d5971ac11c656",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "chemprot-ABPP-isoDTB_DIA-EmpLib.workflow": {
+    "sha256": "42a7f44785c4e5a0f3455ded8924d78fdf3c67fbab10f746058d5f0ca06bf741",
+    "replacements": [
+      [
+        292,
+        "msfragger.table.var-mods=15.9949,M,true,1; 42.0106,[^,true,1; 618.36017,C,true,1; 624.3677,C,false,1; 57.02146,C,true,2; -17.0265,nQnC,false,1; -18.0106,nE,false,1; 0.0,site_08,false,1; 0.0,site_09,false,1; 0.0,site_10,false,1; 0.0,site_11,false,1; 0.0,site_12,false,1; 0.0,site_13,false,1; 0.0,site_14,false,1; 0.0,site_15,false,1; 0.0,site_16,false,1"
+      ],
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "chemprot-ABPP-isoDTB_DIA-TL-PredLib.workflow": {
+    "sha256": "874fffe5589c34ba2c1e3522b443ea443978861eeecff3022ab6beb81139e6ce",
+    "replacements": [
+      [
+        292,
+        "msfragger.table.var-mods=15.9949,M,true,1; 42.0106,[^,true,1; 618.36017,C,true,1; 624.3677,C,false,1; 57.02146,C,true,2; -17.0265,nQnC,false,1; -18.0106,nE,false,1; 0.0,site_08,false,1; 0.0,site_09,false,1; 0.0,site_10,false,1; 0.0,site_11,false,1; 0.0,site_12,false,1; 0.0,site_13,false,1; 0.0,site_14,false,1; 0.0,site_15,false,1; 0.0,site_16,false,1"
+      ],
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "chemprot-ABPP-isoTOP.workflow": {
+    "sha256": "44a02f7b6b7fab8e3744cca0387a9340af5280d6a32bd821b7fd507e501aa8de",
+    "replacements": [
+      [
+        285,
+        "msfragger.search_enzyme_name_1=trypsin"
+      ],
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "chemprot-PAL.workflow": {
+    "sha256": "67946d7281356ef1b179a0da8176f2608657e8d0ff37eb2074efe3d90be5518e",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "citrullination.workflow": {
+    "sha256": "efb41fca7c31932d52dc9ab6892802a21ee4b45f17212c349a8b7eb429792ec7",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "glyco-N-DIA.workflow": {
+    "sha256": "63770b4a682da80d51d9bd9938c823f442a7b1f33705af5e94b1e71f39ba1ee1",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "glyco-N-HCD.workflow": {
+    "sha256": "1043ca84e54b038e3f2f33a7869f9aecdcc8faec112fb0046921543d57b45bc7",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "glyco-N-Hybrid.workflow": {
+    "sha256": "bd267f5cad6ae22d709e69f095d692c94bab00bc967824a2be4f229d0a4989cb",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "glyco-N-TMT.workflow": {
+    "sha256": "1c46a4ec9deb2b5fa2842e22117b88f24edb3e801693f4d57e86281baa4ebcc7",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "glyco-N-open-HCD.workflow": {
+    "sha256": "6d586c99f8556729f39a1a00d724d4da15a82659db23c8fd1f4e3d34f6d4337f",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "glyco-N-open-Hybrid.workflow": {
+    "sha256": "5ce08489bff777a0bc30278fbb0cc2841872c77a86a765268d1ba4e9cee11c93",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "glyco-O-DIA-HCD.workflow": {
+    "sha256": "7e8956f639de588f4bc14261cf36fde0b597ed90d4e1b7174e176260f4e6a596",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "glyco-O-DIA-OPair.workflow": {
+    "sha256": "d4c2c70f0bf3d1405b4ecd850f1ef6e1d57e73a08a93fb208094fb12aefc8dcf",
+    "replacements": [
+      [
+        286,
+        "msfragger.search_enzyme_name_2=argc"
+      ],
+      [
+        288,
+        "msfragger.search_enzyme_nocut_2=P"
+      ],
+      [
+        290,
+        "msfragger.search_enzyme_sense_2=C"
+      ],
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "glyco-O-HCD.workflow": {
+    "sha256": "e5f42da9763b9246709323eb5bacac57181e597a18fbbf69f0b8c74cee859b54",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "glyco-O-Hybrid.workflow": {
+    "sha256": "fd498dc3dabcf8d606ba0d3d7aca8489836f31ac531a494e19363fdfe3dc42a5",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "glyco-O-Pair.workflow": {
+    "sha256": "9c58baf1f2c2e57ab3f05d28a1525b7fb32ae2744d2d1c4a5c5043d1db8cc9b5",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "glyco-O-open-HCD.workflow": {
+    "sha256": "a8ca8c98b96e20b73c8e6a2ac1ec8a4a1a2d913d6953b4de6b2dcc9b8efd1676",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "iTRAQ4-phospho.workflow": {
+    "sha256": "8dbed0936b1de0fb6e7cb33c8c9d256b119205fc62e6a18f886a586ff83a04ff",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "iTRAQ4.workflow": {
+    "sha256": "d97a26f1c2382f28681b5f4f3c7d3c1f307813c77cc79b373c0c32b8b0f70ad0",
+    "replacements": [
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  },
+  "edited.workflow": {
+    "sha256": "c5b443e900791e6a2e2193bd432bd695075782307c81a37ed4fc8d9b18e9a27f",
+    "replacements": [
+      [
+        0,
+        "# Workflow: edited"
+      ],
+      [
+        62,
+        "diaumpire.run-diaumpire=true"
+      ],
+      [
+        74,
+        "fpopreporter.run-fpopreporter=true"
+      ],
+      [
+        116,
+        "fragmeta.run-fragmeta=true"
+      ],
+      [
+        128,
+        "fragnovo.run-fragnovo=true"
+      ],
+      [
+        164,
+        "glycoshepherd.run-glycoshepherd=true"
+      ],
+      [
+        216,
+        "msbooster.run-msbooster=false"
+      ],
+      [
+        272,
+        "msfragger.precursor_mass_lower=-12"
+      ],
+      [
+        315,
+        "peptide-prophet.run-peptide-prophet=true"
+      ],
+      [
+        319,
+        "percolator.run-percolator=false"
+      ],
+      [
+        329,
+        "phi-report.print-decoys=true"
+      ],
+      [
+        399,
+        "quantitation.run-label-free-quant=false"
+      ],
+      [
+        404,
+        "saintexpress.run-saint-express=true"
+      ],
+      [
+        411,
+        "skyline.run-skyline=true"
+      ],
+      [
+        427,
+        "speclibgen.run-speclibgen=true"
+      ],
+      [
+        452,
+        "tab-run.sub_mzml_prob_threshold=0.7"
+      ],
+      [
+        453,
+        "tab-run.write_sub_mzml=true"
+      ],
+      [
+        459,
+        "tmtintegrator.channel_num=TMT-2"
+      ],
+      [
+        484,
+        "tmtintegrator.run-tmtintegrator=true"
+      ],
+      [
+        498,
+        "workflow.saved-with-ver=25.0"
+      ]
+    ]
+  }
+}

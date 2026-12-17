@@ -1,25 +1,33 @@
 {
   "name": "fragpipe-in-browser-frontend",
-  "private": true,
   "version": "0.2.0",
+  "private": true,
   "type": "module",
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
   "scripts": {
-    "dev": "vite --port 5173",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "dev": "vite --host 127.0.0.1",
+    "check": "tsc --noEmit",
+    "build": "npm run check && vite build",
+    "preview": "vite preview",
+    "test": "tsx --test ../tests/web/*.test.mjs",
+    "verify": "npm run build && npm test && npm run test:ui",
+    "test:ui": "playwright test",
+    "capture:java": "node ../tests/java/capture.mjs"
   },
   "dependencies": {
-    "lucide-react": "^0.475.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.15",
+    "lit": "3.2.1",
+    "tabulator-tables": "6.5.2"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.0.6",
-    "@types/react": "^19.0.8",
-    "@types/react-dom": "^19.0.3",
-    "tailwindcss": "^4.0.6",
-    "typescript": "~5.7.2",
-    "vite": "^6.1.0",
-    "@vitejs/plugin-react": "^4.3.4"
+    "@playwright/test": "1.66.0",
+    "@types/node": "24.13.6",
+    "@types/tabulator-tables": "6.3.6",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vite": "8.3.8"
   }
 }

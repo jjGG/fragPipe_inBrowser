@@ -1,0 +1,7 @@
+# Opt in only on a trusted, local workstation with the licensed worker installed.
+services:
+  fragpipe-web:
+    environment:
+      FRAGPIPE_ENABLE_DOCKER_EXEC: "1"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock

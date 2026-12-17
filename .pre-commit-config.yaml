@@ -1,0 +1,96 @@
+default_install_hook_types: [pre-commit, pre-push]
+
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff (lint)
+        entry: uv run --frozen ruff check --force-exclude --fix
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: ruff-format
+        name: ruff (format)
+        entry: uv run --frozen ruff format --force-exclude
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: pyright
+        name: pyright (strict)
+        entry: uv run --frozen --group dev pyright
+        language: system
+        always_run: true
+        pass_filenames: false
+        stages: [pre-commit]
+
+      - id: deptry
+        name: dependency declarations
+        entry: uv run --frozen --group dev deptry .
+        language: system
+        always_run: true
+        pass_filenames: false
+        stages: [pre-commit]
+
+      - id: frontend-build
+        name: build browser UI for tests and packaging
+        entry: npm run build --prefix frontend
+        language: system
+        always_run: true
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: pytest-coverage
+        name: tests and branch coverage
+        entry: >-
+          uv run --frozen pytest
+          --cov=fragpipe_web
+          --cov-branch
+          --cov-report=xml:coverage.xml
+          --cov-report=term-missing
+        language: system
+        always_run: true
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: diff-cover
+        name: changed-line coverage
+        entry: uv run --frozen python scripts/diff_coverage.py
+        language: system
+        always_run: true
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: package-smoke
+        name: package smoke
+        entry: uv run --frozen python scripts/package_smoke.py
+        language: system
+        always_run: true
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: mkdocs-strict
+        name: strict documentation build
+        entry: uv run --frozen --group docs mkdocs build --strict
+        language: system
+        always_run: true
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: dependency-audit
+        name: dependency vulnerability audit
+        entry: uv run --frozen pip-audit --local --skip-editable --progress-spinner=off
+        language: system
+        always_run: true
+        pass_filenames: false
+        stages: [manual]
+
+  - repo: https://github.com/fgcz/fgcz_python_project_template
+    rev: 0177573d19b5b742b2114162cd722e5fd2d006f5
+    hooks:
+      - id: check-tests-structure
+        always_run: true
+        stages: [pre-commit]
