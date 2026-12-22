@@ -191,14 +191,30 @@ def save_manifest(work_dir: Path, filename: str, rows: list[ManifestRow]) -> Pat
         return candidate
 
 
+def sanitize_tmt_sample(sample: str, channel: str) -> str:
+    """Sanitize a TMT sample label using FragPipe's QuantLabelAnnotation pattern."""
+    cleaned = re.sub(r"[^0-9A-Za-z_-]+", "_", sample.strip()).strip("_")
+    return cleaned or f"Sample_{channel.strip()}"
+
+
+def parse_tmt_annotation_text(content: str) -> list[TmtChannelRow]:
+    """Parse a whitespace-separated FragPipe *annotation.txt file."""
+    rows: list[TmtChannelRow] = []
+    for raw in content.removeprefix("\ufeff").splitlines():
+        parts = raw.strip().split(maxsplit=1)
+        if not parts or parts[0].startswith("#"):
+            continue
+        channel, *rest = parts
+        if not rest:
+            message = f"Invalid line in annotation file (expected '<channel> <sample>'): {channel}"
+            raise ValueError(message)
+        rows.append(TmtChannelRow(channel=channel, sample=sanitize_tmt_sample(rest[0], channel)))
+    return rows
+
+
 def serialize_tmt_annotation(rows: list[TmtChannelRow]) -> str:
     """Serialize TMT channel-to-sample mapping for FragPipe *annotation.txt."""
-    lines: list[str] = []
-    for r in rows:
-        sample = (
-            re.sub(r"\s+", "_", r.sample.strip()) if r.sample.strip() else f"Sample_{r.channel}"
-        )
-        lines.append(f"{r.channel.strip()} {sample}")
+    lines = [f"{r.channel.strip()} {sanitize_tmt_sample(r.sample, r.channel)}" for r in rows]
     return "\n".join(lines) + ("\n" if lines else "")
 
 
@@ -256,7 +272,7 @@ def validate_inputs(
         )
 
     _validate_quant(params, bool(manifest_rows), has_dia_input, issues)
-    _validate_tmt(params, tmt_annotations, issues)
+    _validate_tmt(params, manifest_rows, tmt_annotations, issues)
     _validate_outputs(params, issues)
     return issues
 
@@ -378,14 +394,129 @@ def _validate_quant(
         )
 
 
+def _validate_tmt_ref_tag(
+    params: dict[str, Any],
+    tmt_annotations: list[TmtExperimentAnnotation],
+    issues: list[ValidationIssue],
+) -> None:
+    if str(params.get("tmtintegrator.add_Ref", "1")).strip() != "-1":
+        return
+    ref_tag = str(params.get("tmtintegrator.ref_tag", "")).strip()
+    if not ref_tag:
+        issues.append(
+            ValidationIssue(
+                severity="error",
+                target="tmtintegrator.ref_tag",
+                message="Ref sample tag cannot be empty when Define reference is Reference sample.",
+            )
+        )
+        return
+    if str(params.get("tmtintegrator.channel_num", "")) == "TMT-35":
+        return
+    for annot in tmt_annotations:
+        if not annot.rows:
+            continue
+        matches = [
+            row.sample
+            for row in annot.rows
+            if (clean := sanitize_tmt_sample(row.sample, row.channel)).upper() != "NA"
+            and ref_tag in clean
+        ]
+        if len(matches) != 1:
+            issues.append(
+                ValidationIssue(
+                    severity="error",
+                    target="tmtintegrator.ref_tag",
+                    message=(
+                        f"Experiment '{annot.experiment}' needs exactly one reference channel "
+                        f"containing '{ref_tag}' (found {len(matches)})."
+                    ),
+                )
+            )
+
+
+def _validate_tmt_samples(
+    params: dict[str, Any],
+    tmt_annotations: list[TmtExperimentAnnotation],
+    issues: list[ValidationIssue],
+) -> None:
+    seen: set[str] = set()
+    duplicates: list[str] = []
+    for annot in tmt_annotations:
+        for row in annot.rows:
+            sample = sanitize_tmt_sample(row.sample, row.channel)
+            if sample.upper() == "NA":
+                continue
+            if sample in seen and sample not in duplicates:
+                duplicates.append(sample)
+            seen.add(sample)
+    if duplicates:
+        issues.append(
+            ValidationIssue(
+                severity="error",
+                target="tmtintegrator",
+                message=(
+                    "Duplicate TMT sample names are not allowed across experiments: "
+                    f"{', '.join(duplicates)}."
+                ),
+            )
+        )
+    _validate_tmt_ref_tag(params, tmt_annotations, issues)
+
+
+def _validate_tmt_plex_folders(
+    manifest_rows: list[ManifestRow], issues: list[ValidationIssue]
+) -> None:
+    if any(normalize_data_type(r.data_type, r.path) != "DDA" for r in manifest_rows):
+        issues.append(
+            ValidationIssue(
+                severity="error",
+                target="tmtintegrator",
+                message="TMT-Integrator supports DDA input files only.",
+            )
+        )
+    folders_by_exp: dict[str, set[str]] = {}
+    for row in manifest_rows:
+        exp = sanitize_experiment_name(row.experiment) or "Plex1"
+        parent = str(PurePosixPath(row.path.strip().replace("\\", "/")).parent)
+        folders_by_exp.setdefault(exp, set()).add(parent)
+    seen_folders: dict[str, str] = {}
+    for exp, folders in folders_by_exp.items():
+        if len(folders) > 1:
+            issues.append(
+                ValidationIssue(
+                    severity="error",
+                    target="tmtintegrator",
+                    message=f"All LC-MS files in TMT experiment '{exp}' must be in one folder.",
+                )
+            )
+            continue
+        folder = next(iter(folders))
+        if other := seen_folders.get(folder):
+            issues.append(
+                ValidationIssue(
+                    severity="error",
+                    target="tmtintegrator",
+                    message=(
+                        f"TMT experiments '{other}' and '{exp}' share folder '{folder}'. "
+                        "Place each plex in its own folder so each has one *annotation.txt file."
+                    ),
+                )
+            )
+        else:
+            seen_folders[folder] = exp
+
+
 def _validate_tmt(
     params: dict[str, Any],
+    manifest_rows: list[ManifestRow],
     tmt_annotations: list[TmtExperimentAnnotation] | None,
     issues: list[ValidationIssue],
 ) -> None:
     tolerance = 0.01
     # FragpipeRun.java:246 checkTmtMassSearched & TMT annotations check
     if str(params.get("tmtintegrator.run-tmtintegrator", "false")).lower() == "true":
+        _validate_tmt_plex_folders(manifest_rows, issues)
         if not tmt_annotations or all(len(a.rows) == 0 for a in tmt_annotations):
             issues.append(
                 ValidationIssue(
@@ -397,6 +528,8 @@ def _validate_tmt(
                     ),
                 )
             )
+        else:
+            _validate_tmt_samples(params, tmt_annotations, issues)
         plex = str(params.get("tmtintegrator.channel_num", "TMT-16"))
         expected_mass = TMT_SEARCH_MASSES.get(plex)
         if (

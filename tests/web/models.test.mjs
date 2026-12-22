@@ -4,7 +4,11 @@ import {
   annotations,
   change,
   decodeMods,
+  formatTmtAnnotation,
+  numberTmtConditions,
+  sanitizeTmtSample,
   serializeMods,
+  validateTmtExperiment,
   validationPreset,
   quant,
 } from '../../frontend/src/model/settings.ts'
@@ -89,4 +93,38 @@ test('duplicates by full path, group numbering and stable row identity', () => {
     ['/a/k.raw', '/a/z.raw'],
   )
   assert.ok(!('id' in toManifest(left)[0]))
+})
+test('TMT annotation sanitization, condition auto-numbering and validation rules', () => {
+  assert.equal(sanitizeTmtSample('  WT sample #1 ', '126'), 'WT_sample_1')
+  assert.equal(sanitizeTmtSample('   ', '126'), 'Sample_126')
+  const numbered = numberTmtConditions(
+    [
+      { channel: '126', sample: 'WT' },
+      { channel: '127N', sample: 'WT' },
+      { channel: '127C', sample: 'NA' },
+      { channel: '128N', sample: 'Bridge_Plex2' },
+    ],
+    'Bridge',
+    [{ experiment: 'Plex1', rows: [{ channel: '126', sample: 'WT_2' }] }],
+  )
+  assert.equal(
+    formatTmtAnnotation(numbered),
+    '126 WT_3\n127N WT_4\n127C NA\n128N Bridge_Plex2\n',
+  )
+  const issues = validateTmtExperiment(
+    'Plex1',
+    [
+      { channel: '126', sample: 'WT_1' },
+      { channel: '127N', sample: 'WT_1' },
+    ],
+    { 'tmtintegrator.add_Ref': '-1', 'tmtintegrator.ref_tag': 'Bridge', 'tmtintegrator.channel_num': 'TMT-6' },
+    [],
+    [
+      { path: '/data/shared/1.raw', experiment: 'Plex1', bioreplicate: 1, dataType: 'DDA' },
+      { path: '/data/shared/2.raw', experiment: 'Plex2', bioreplicate: 1, dataType: 'DDA' },
+    ],
+  )
+  assert.ok(issues.some((m) => m.includes('Duplicate')))
+  assert.ok(issues.some((m) => m.includes('Bridge')))
+  assert.ok(issues.some((m) => m.includes('share folder')))
 })

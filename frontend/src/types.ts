@@ -108,6 +108,12 @@ export interface TmtExperimentAnnotation {
   rows: TmtChannelRow[]
 }
 
+export interface TmtPlexInspection {
+  folder: string
+  path: string | null
+  rows: TmtChannelRow[]
+}
+
 export interface ValidationIssue {
   severity: 'error' | 'warning'
   target: string

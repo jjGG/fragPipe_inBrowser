@@ -482,3 +482,83 @@ async def test_uniprot_errors(monkeypatch: pytest.MonkeyPatch) -> None:
                 "/api/fasta/download-uniprot", json={"uniprotId": "example"}
             )
             assert response.status_code == status
+
+
+async def test_tmt_annotation_inspect_and_save_api(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(local_data, "DATA_ROOT", tmp_path)
+    monkeypatch.setattr(local_data, "HOST_DATA", tmp_path)
+    plex = tmp_path / "Plex1"
+    plex.mkdir()
+    (plex / "f1.raw").touch()
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        assert (
+            await client.post("/api/tmt/annotation/inspect", json={"paths": []})
+        ).status_code == 400
+        initial = await client.post(
+            "/api/tmt/annotation/inspect",
+            json={"experiment": "Plex1", "paths": ["/data/Plex1/f1.raw"]},
+        )
+        assert initial.status_code == 200
+        assert initial.json() == {"folder": str(plex), "path": None, "rows": []}
+
+        assert (
+            await client.post(
+                "/api/tmt/annotation/save",
+                json={"experiment": "Plex1", "paths": ["/data/Plex1/f1.raw"], "rows": []},
+            )
+        ).status_code == 400
+        assert (
+            await client.post(
+                "/api/tmt/annotation/save",
+                json={
+                    "experiment": "Plex1",
+                    "paths": [],
+                    "rows": [{"channel": "126", "sample": "WT_1"}],
+                },
+            )
+        ).status_code == 400
+
+        saved = await client.post(
+            "/api/tmt/annotation/save",
+            json={
+                "experiment": "Plex1",
+                "paths": ["/data/Plex1/f1.raw"],
+                "rows": [
+                    {"channel": "126", "sample": "WT 1"},
+                    {"channel": "127N", "sample": "NA"},
+                ],
+            },
+        )
+        assert saved.status_code == 200
+        assert saved.json() == {
+            "path": str(plex / "Plex1_annotation.txt"),
+            "content": "126 WT_1\n127N NA\n",
+        }
+        reinspected = await client.post(
+            "/api/tmt/annotation/inspect",
+            json={"experiment": "Plex1", "paths": ["/data/Plex1/f1.raw"]},
+        )
+        assert reinspected.json()["rows"] == [
+            {"channel": "126", "sample": "WT_1"},
+            {"channel": "127N", "sample": "NA"},
+        ]
+
+        def fail_write(*_args: object) -> object:
+            message = "read-only fs"
+            raise OSError(message)
+
+        monkeypatch.setattr(local_data, "write_plex_annotation", fail_write)
+        err = await client.post(
+            "/api/tmt/annotation/save",
+            json={
+                "experiment": "Plex1",
+                "paths": ["/data/Plex1/f1.raw"],
+                "rows": [{"channel": "126", "sample": "WT_1"}],
+            },
+        )
+        assert err.status_code == 500
+        assert "Could not save annotation file" in err.json()["detail"]

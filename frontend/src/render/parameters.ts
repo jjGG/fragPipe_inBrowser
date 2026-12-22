@@ -3,9 +3,16 @@ import type { ParameterSchema } from '../types.js'
 import { html, live, value, keyed, nothing } from '../shared/lit.js'
 import { controls } from '../model/controls.js'
 import { panels, quantPanels, toggleFor, reports } from '../model/panels.js'
-import { quant, validationPreset } from '../model/settings.js'
+import {
+  formatTmtAnnotation,
+  numberTmtConditions,
+  quant,
+  validationPreset,
+  validateTmtExperiment,
+} from '../model/settings.js'
 import { control, setting, labels, isDia } from './field.js'
 import { msfragger } from './msfragger.js'
+import { saveFile } from '../shell/files.js'
 
 function quantBar(s: Session) {
   return html`<div class="segments">
@@ -26,16 +33,184 @@ function quantBar(s: Session) {
     </div>
     ${s.quantPage === 2 && !isDia(s) ? html`<p class="notice">Add a DIA or DIA-Quant input in Workflow to enable DIA quantification.</p>` : nothing}`
 }
+function tmtEditorDialog(s: Session) {
+  const d = s.tmtDialog
+  if (!d) return nothing
+  const refMode = s.params['tmtintegrator.add_Ref'] === '-1'
+  const refTag = (s.params['tmtintegrator.ref_tag'] || 'Bridge').trim()
+  const others = s.annotationFiles.filter((f) => f.experiment !== d.experiment)
+  const issues = validateTmtExperiment(d.experiment, d.rows, s.params, s.annotationFiles, s.rows)
+  const paths = s.experimentPaths(d.experiment)
+  const text = formatTmtAnnotation(d.rows)
+  const close = () => {
+    s.tmtDialog = undefined
+    s.draw()
+  }
+  return html`<div class="tmt-backdrop" @click=${(e: Event) => e.target === e.currentTarget && close()}>
+    <dialog
+      open
+      class="tmt-dialog"
+      aria-label="Create/Edit TMT annotation"
+      @keydown=${(e: KeyboardEvent) => e.key === 'Escape' && !d.saving && close()}
+    >
+      <header>
+        <div>
+          <h2>Create/Edit annotation · ${d.experiment} (${s.selectedKit})</h2>
+          <small
+            >${d.existingPath
+              ? `Existing file: ${d.existingPath}`
+              : d.folder
+                ? `Target plex folder: ${d.folder} (${d.experiment}_annotation.txt)`
+                : `Add ${d.experiment} LC-MS files on the Workflow tab to save directly into the plex folder, or download below.`}</small
+          >
+        </div>
+        <button class="push" aria-label="Close annotation editor" ?disabled=${Boolean(d.saving)} @click=${close}>
+          ×
+        </button>
+      </header>
+      <div class="toolbar">
+        <small
+          >${refMode
+            ? `Reference mode: Reference sample (1 channel must contain '${refTag}')`
+            : 'Reference mode: Virtual reference (no Bridge channel required)'}
+          · Unused channels must be NA.</small
+        >
+        <button
+          type="button"
+          class="push"
+          @click=${() => {
+            d.rows = numberTmtConditions(d.rows, refMode ? refTag : '', others)
+            s.draw()
+          }}
+        >
+          Auto-number Condition_1, _2…
+        </button>
+        <button
+          type="button"
+          @click=${() => {
+            d.rows = d.rows.map((r) => ({ ...r, sample: r.sample.trim() || 'NA' }))
+            s.draw()
+          }}
+        >
+          Fill blanks with NA
+        </button>
+      </div>
+      ${d.error || issues.length
+        ? html`<div role="status" class="issues">
+            ${[...(d.error ? [d.error] : []), ...issues].map((msg) => html`<p class="error">${msg}</p>`)}
+          </div>`
+        : html`<p role="status" class="notice">
+            Valid FragPipe 25 *annotation.txt (${d.rows.length} channels, space-separated, no header).
+          </p>`}
+      <div class="tmt-editor-body">
+        <div class="tmt-table-wrap">
+          <table aria-label="TMT channel assignments">
+            <thead>
+              <tr>
+                <th>Channel</th>
+                <th>Sample (Condition_Replicate or NA)</th>
+                <th>Quick set</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${d.rows.map(
+                (row, idx) =>
+                  html`<tr>
+                    <td><b>${row.channel}</b></td>
+                    <td>
+                      <input
+                        aria-label="Edit channel ${row.channel}"
+                        .value=${live(row.sample)}
+                        @input=${(e: Event) => {
+                          d.rows = d.rows.map((r, j) => (j === idx ? { ...r, sample: value(e) } : r))
+                          s.draw()
+                        }}
+                      />
+                    </td>
+                    <td class="toolbar">
+                      <button
+                        type="button"
+                        @click=${() => {
+                          const bridge = `${refTag}_${d.experiment}`
+                          d.rows = d.rows.map((r, j) => (j === idx ? { ...r, sample: bridge } : r))
+                          s.draw()
+                        }}
+                      >
+                        Bridge
+                      </button>
+                      <button
+                        type="button"
+                        @click=${() => {
+                          d.rows = d.rows.map((r, j) => (j === idx ? { ...r, sample: 'NA' } : r))
+                          s.draw()
+                        }}
+                      >
+                        NA
+                      </button>
+                    </td>
+                  </tr>`,
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div class="tmt-preview-wrap">
+          <small>Generated ${d.experiment}_annotation.txt</small>
+          <pre aria-label="Generated annotation.txt" class="tmt-preview">${text}</pre>
+        </div>
+      </div>
+      <footer>
+        <button type="button" ?disabled=${Boolean(d.saving)} @click=${close}>Cancel</button>
+        <button
+          type="button"
+          class="push"
+          ?disabled=${Boolean(issues.length || d.saving)}
+          @click=${() => saveFile(d.experiment + '_annotation.txt', text)}
+        >
+          Download annotation.txt
+        </button>
+        <button
+          type="button"
+          ?disabled=${Boolean(issues.length || d.saving)}
+          @click=${() => s.applyTmtDraft()}
+        >
+          Apply
+        </button>
+        <button
+          type="button"
+          class="primary"
+          ?disabled=${Boolean(!paths.length || issues.length || d.saving)}
+          @click=${() => void s.saveTmtToPlex()}
+        >
+          ${d.saving ? 'Saving…' : 'Save to plex folder'}
+        </button>
+      </footer>
+    </dialog>
+  </div>`
+}
 function annotations(s: Session) {
-  return s.annotationFiles.map(
+  return html`${s.annotationFiles.map(
     (file) =>
       html`<section>
         <header>
           <h3>${file.experiment} · Channel assignments</h3>
+          ${s.savedAnnotations[file.experiment]
+            ? html`<small>Saved: ${s.savedAnnotations[file.experiment]}</small>`
+            : nothing}
+          <button
+            class="push"
+            aria-label=${s.annotationFiles.length > 1 ? `Create/Edit ${file.experiment} annotation` : 'Create/Edit'}
+            @click=${() => void s.openTmtEditor(file.experiment)}
+          >
+            Create/Edit
+          </button>
           <button @click=${() => s.attempt(() => s.saveAnnotation(file.experiment))}>
             Download ${file.experiment} annotation
           </button>
         </header>
+        <small
+          >Use Create/Edit to format and validate *annotation.txt (set unused channels to NA; keep sample
+          names unique across experiments).</small
+        >
         <div class="grid">
           ${file.rows.map(
             (row) =>
@@ -52,7 +227,7 @@ function annotations(s: Session) {
           )}
         </div>
       </section>`,
-  )
+  )}${tmtEditorDialog(s)}`
 }
 function validation(s: Session) {
   return html`<div class="toolbar">

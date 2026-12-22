@@ -327,3 +327,32 @@ test('MSFragger keeps the desktop columns and the original setting values', asyn
   await page.getByLabel('Raw parameters').check()
   await expect(field(page, 'ionquant.mbr')).toHaveValue('0')
 })
+
+test('Create/Edit TMT annotation formats channels, validates rules and saves to plex folder', async ({
+  page,
+}) => {
+  const { data_mount } = await (await page.request.get('/api/config/runtime')).json()
+  await importData(page, Buffer.from('/data/a/run.raw\tPlex1\t1\tDDA'))
+  await nav(page, 'Quant')
+  await btn(page, 'DDA Isobaric').click()
+  await field(page, 'tmtintegrator.run-tmtintegrator').check()
+  await field(page, 'tmtintegrator.channel_num').selectOption('TMT-6')
+  await btn(page, 'Create/Edit').click()
+  const dialog = page.getByRole('dialog', { name: 'Create/Edit TMT annotation' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByLabel('Edit channel 126').fill('WT')
+  await dialog.getByLabel('Edit channel 127N').fill('WT')
+  await dialog.getByLabel('Edit channel 128C').fill('KO')
+  await dialog.getByLabel('Edit channel 129N').fill('KO')
+  await expect(dialog.getByRole('button', { name: 'Save to plex folder' })).toBeDisabled()
+  await dialog.getByRole('row', { name: /^130C / }).getByRole('button', { name: 'NA' }).click()
+  await dialog.getByRole('row', { name: /^131N / }).getByRole('button', { name: 'Bridge' }).click()
+  await dialog.getByRole('button', { name: 'Auto-number Condition_1, _2…' }).click()
+  const expected = '126 WT_1\n127N WT_2\n128C KO_1\n129N KO_2\n130C NA\n131N Bridge_Plex1\n'
+  await expect(dialog.getByLabel('Generated annotation.txt')).toHaveText(expected)
+  await dialog.getByRole('button', { name: 'Save to plex folder' }).click()
+  await expect(dialog).toHaveCount(0)
+  const savedPath = join(data_mount, 'a', 'Plex1_annotation.txt')
+  await expect(page.getByRole('alert')).toContainText(`Saved annotation to ${savedPath}`)
+  expect(readFileSync(savedPath, 'utf8')).toBe(expected)
+})

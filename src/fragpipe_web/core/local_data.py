@@ -213,3 +213,52 @@ def worker_fasta(path: str, workspace: Path) -> str:
 def host_fasta(path: str, workspace: Path) -> str:
     """Return the native host path to a validated uncompressed FASTA database."""
     return str(_checked_fasta(path, workspace))
+
+
+def display_data_path(item: Path) -> str:
+    """Format a path inside DATA_ROOT using the configured HOST_DATA prefix."""
+    return str(HOST_DATA / item.relative_to(DATA_ROOT))
+
+
+def plex_directory(paths: list[str]) -> Path:
+    """Return the single validated directory holding one TMT plex's LC-MS runs."""
+    if not paths:
+        message = "Assign LC-MS files to this experiment in the Workflow tab first."
+        raise ValueError(message)
+    folders = {_checked_run(path.strip()).parent for path in paths}
+    if len(folders) > 1:
+        message = "All LC-MS files in a TMT experiment must be in the same folder."
+        raise ValueError(message)
+    return next(iter(folders))
+
+
+def find_plex_annotation(plex_dir: Path) -> Path | None:
+    """Locate the single *annotation.txt file in a TMT plex directory, if present."""
+    matches = sorted(
+        item
+        for item in plex_dir.iterdir()
+        if not item.name.startswith(".")
+        and not item.is_symlink()
+        and item.is_file()
+        and item.name.endswith("annotation.txt")
+    )
+    if len(matches) > 1:
+        names = ", ".join(m.name for m in matches)
+        message = (
+            f"Multiple *annotation.txt files found in {display_data_path(plex_dir)}: {names}. "
+            "Keep only one *annotation.txt file per plex folder."
+        )
+        raise ValueError(message)
+    return matches[0] if matches else None
+
+
+def write_plex_annotation(plex_dir: Path, filename_prefix: str, content: str) -> Path:
+    """Write *annotation.txt in the plex directory, reusing any single existing file."""
+    existing = find_plex_annotation(plex_dir)
+    default_name = f"{filename_prefix}_annotation.txt" if filename_prefix else "annotation.txt"
+    target = existing or (plex_dir / default_name)
+    if target.is_symlink():
+        message = "Symbolic links are not allowed for annotation files."
+        raise ValueError(message)
+    target.write_text(content, encoding="utf-8")
+    return target

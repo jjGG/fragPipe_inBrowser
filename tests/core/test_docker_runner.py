@@ -238,6 +238,16 @@ async def test_native_local_fragpipe_bundled_jre_and_resume(
     monkeypatch.setenv("JAVA_HOME", "/legacy/java-8")
     manager = runner.JobManager(tmp_path)
     request_data.execution_mode = "local"
+    request_data.tmt_annotations = [
+        runner.TmtExperimentAnnotation(
+            experiment="Plex1",
+            rows=[TmtChannelRow(channel="126", sample="WT_1")],
+        ),
+        runner.TmtExperimentAnnotation(
+            experiment="OtherPlex",
+            rows=[TmtChannelRow(channel="126", sample="WT_2")],
+        ),
+    ]
     launch = AsyncMock()
     proc = launch.return_value
     proc.stdout.readline.side_effect = [b"Started with bundled JRE 17\n", b""]
@@ -246,6 +256,7 @@ async def test_native_local_fragpipe_bundled_jre_and_resume(
     job = await manager.submit_job(request_data)
     lines = await wait_for_logs(manager, job.job_id)
     assert job.status == "COMPLETED"
+    assert (tmp_path / "Plex1_annotation.txt").read_text(encoding="utf-8") == "126 WT_1\n"
     assert any("Using bundled Java runtime:" in line for line in lines)
     passed_env = launch.call_args.kwargs["env"]
     assert passed_env is not None

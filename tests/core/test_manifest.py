@@ -7,8 +7,12 @@ import pytest
 
 from fragpipe_web.core.manifest import (
     ManifestRow,
+    TmtChannelRow,
+    TmtExperimentAnnotation,
     build_pipeline_dag_preview,
     parse_manifest_text,
+    parse_tmt_annotation_text,
+    sanitize_tmt_sample,
     save_manifest,
     serialize_manifest_text,
     validate_inputs,
@@ -123,3 +127,83 @@ def test_configuration_warnings() -> None:
             "sämple.raw",
             "/bad folder",
         }
+
+
+def test_tmt_annotation_parsing_and_validation() -> None:
+    assert sanitize_tmt_sample("  ***  ", "126") == "Sample_126"
+    parsed = parse_tmt_annotation_text("\ufeff# comment\n\n126 WT 1\n127N NA\n")
+    assert parsed == [
+        TmtChannelRow(channel="126", sample="WT_1"),
+        TmtChannelRow(channel="127N", sample="NA"),
+    ]
+    with pytest.raises(ValueError, match="Invalid line"):
+        parse_tmt_annotation_text("126\n")
+
+    base_params = {
+        "database.db-path": "/data/ref.fa",
+        "quantitation.run-label-free-quant": "false",
+        "tmtintegrator.run-tmtintegrator": "true",
+        "tmtintegrator.channel_num": "TMT-10",
+        "msfragger.table.fix-mods": "229.16293,K,true,1",
+        "tmtintegrator.add_Ref": "-1",
+        "tmtintegrator.ref_tag": "",
+    }
+    split_rows = [
+        ManifestRow(path="/data/a/1.raw", experiment="Plex1", dataType="DIA"),
+        ManifestRow(path="/data/b/2.raw", experiment="Plex1", dataType="DDA"),
+    ]
+    dup_annots = [
+        TmtExperimentAnnotation(
+            experiment="Plex1",
+            rows=[
+                TmtChannelRow(channel="126", sample="WT_1"),
+                TmtChannelRow(channel="127N", sample="NA"),
+                TmtChannelRow(channel="127C", sample="NA"),
+            ],
+        ),
+        TmtExperimentAnnotation(
+            experiment="Plex2",
+            rows=[
+                TmtChannelRow(channel="126", sample="WT_1"),
+                TmtChannelRow(channel="127N", sample="WT_1"),
+            ],
+        ),
+    ]
+    issues = validate_inputs(base_params, split_rows, dup_annots)
+    messages = " | ".join(i.message for i in issues)
+    assert "DDA input files only" in messages
+    assert "must be in one folder" in messages
+    assert "Duplicate TMT sample names" in messages
+    assert "Ref sample tag cannot be empty" in messages
+
+    # Shared folder across two plexes + missing/matched reference channel + TMT-35 skip
+    shared_rows = [
+        ManifestRow(path="/data/shared/1.raw", experiment="Plex1", dataType="DDA"),
+        ManifestRow(path="/data/shared/2.raw", experiment="Plex2", dataType="DDA"),
+    ]
+    ref_params = {**base_params, "tmtintegrator.ref_tag": "Bridge"}
+    ref_annots = [
+        TmtExperimentAnnotation(experiment="EmptyPlex", rows=[]),
+        TmtExperimentAnnotation(
+            experiment="Plex1", rows=[TmtChannelRow(channel="126", sample="WT_1")]
+        ),
+        TmtExperimentAnnotation(
+            experiment="Plex2", rows=[TmtChannelRow(channel="126", sample="Bridge_2")]
+        ),
+    ]
+    ref_issues = validate_inputs(ref_params, shared_rows, ref_annots)
+    ref_msgs = " | ".join(i.message for i in ref_issues)
+    assert "share folder" in ref_msgs
+    assert "Experiment 'Plex1' needs exactly one reference channel" in ref_msgs
+    assert "Experiment 'Plex2'" not in ref_msgs
+
+    tmt35_issues = validate_inputs(
+        {**ref_params, "tmtintegrator.channel_num": "TMT-35"},
+        [ManifestRow(path="/data/p1/1.raw", experiment="Plex1", dataType="DDA")],
+        [
+            TmtExperimentAnnotation(
+                experiment="Plex1", rows=[TmtChannelRow(channel="126", sample="WT_1")]
+            )
+        ],
+    )
+    assert not any(i.target == "tmtintegrator.ref_tag" for i in tmt35_issues)

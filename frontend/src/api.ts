@@ -7,7 +7,9 @@ import type {
   ModEntry,
   PreparedFastaInfo,
   RuntimeConfig,
+  TmtChannelRow,
   TmtExperimentAnnotation,
+  TmtPlexInspection,
   UiSchemaResponse,
   UniprotOrganismPreset,
   WorkflowDetailResponse,
@@ -64,6 +66,18 @@ export const api = {
     requestJson<{ path: string }>('/api/manifest/save', {
       method: 'POST',
       body: JSON.stringify({ workflowName, rows, folder, filename }),
+    }),
+
+  inspectTmtAnnotation: (experiment: string, paths: string[]) =>
+    requestJson<TmtPlexInspection>('/api/tmt/annotation/inspect', {
+      method: 'POST',
+      body: JSON.stringify({ experiment, paths }),
+    }),
+
+  saveTmtAnnotation: (experiment: string, paths: string[], rows: TmtChannelRow[]) =>
+    requestJson<{ path: string; content: string }>('/api/tmt/annotation/save', {
+      method: 'POST',
+      body: JSON.stringify({ experiment, paths, rows }),
     }),
 
   previewExecution: (payload: {

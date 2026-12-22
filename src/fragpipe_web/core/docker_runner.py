@@ -22,6 +22,7 @@ from .manifest import (
     TmtExperimentAnnotation,
     ValidationIssue,
     build_pipeline_dag_preview,
+    sanitize_experiment_name,
     serialize_manifest_text,
     serialize_tmt_annotation,
     validate_inputs,
@@ -253,6 +254,23 @@ def _output_parent(folder: str, jobs_root: Path) -> Path:
         message = "The selected output folder is unavailable. Choose an existing work folder."
         raise ValueError(message)
     return parent
+
+
+def _stage_local_tmt_annotations(
+    manifest: list[ManifestRow], tmt_annotations: dict[str, str], *, enabled: bool
+) -> None:
+    """Write *annotation.txt next to each plex's LC-MS files for local headless FragPipe."""
+    if not enabled or not tmt_annotations:
+        return
+    runs_by_exp: dict[str, list[str]] = {}
+    for row in manifest:
+        exp = sanitize_experiment_name(row.experiment) or "Plex1"
+        runs_by_exp.setdefault(exp, []).append(row.path)
+    for rel, content in tmt_annotations.items():
+        exp = rel.split("/", maxsplit=1)[0]
+        if paths := runs_by_exp.get(exp):
+            plex_dir = local_data.plex_directory(paths)
+            local_data.write_plex_annotation(plex_dir, exp, content)
 
 
 def build_execution_preview(
@@ -584,6 +602,9 @@ class JobManager:
         errors = [issue.message for issue in plan.validation_issues if issue.severity == "error"]
         if errors:
             raise ValueError(" ".join(errors))
+        _stage_local_tmt_annotations(
+            req.manifest, plan.tmt_annotations, enabled=bool(local_bin) and not req.resume
+        )
 
         if not req.resume:
             job_dir.mkdir()

@@ -38,9 +38,13 @@ from .core.fasta_manager import (
 )
 from .core.manifest import (
     ManifestRow,
+    TmtChannelRow,
     parse_manifest_text,
+    parse_tmt_annotation_text,
+    sanitize_experiment_name,
     save_manifest,
     serialize_manifest_text,
+    serialize_tmt_annotation,
 )
 from .core.workflows import (
     CATALOG,
@@ -113,6 +117,19 @@ class WorkFolderCreatePayload(BaseModel):
 
     folder: str
     name: str
+
+
+class TmtAnnotationInspectPayload(BaseModel):
+    """Experiment name and LC-MS run paths for checking a plex folder's *annotation.txt."""
+
+    experiment: str = "Plex1"
+    paths: list[str]
+
+
+class TmtAnnotationSavePayload(TmtAnnotationInspectPayload):
+    """Channel assignments to write as *annotation.txt inside a TMT plex folder."""
+
+    rows: list[TmtChannelRow]
 
 
 class EquivalenceComparePayload(BaseModel):
@@ -258,6 +275,45 @@ def save_manifest_file(payload: ManifestSavePayload) -> dict[str, str]:
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"Could not save manifest. {exc}") from exc
     return {"path": str(Path(HOST_JOBS_ROOT or root) / saved.relative_to(root))}
+
+
+@app.post("/api/tmt/annotation/inspect")
+def inspect_tmt_annotation_file(payload: TmtAnnotationInspectPayload) -> dict[str, Any]:
+    """Inspect a TMT plex directory and load any existing single *annotation.txt file."""
+    try:
+        plex_dir = local_data.plex_directory(payload.paths)
+        existing = local_data.find_plex_annotation(plex_dir)
+        rows = (
+            [r.model_dump() for r in parse_tmt_annotation_text(existing.read_text("utf-8"))]
+            if existing
+            else []
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "folder": local_data.display_data_path(plex_dir),
+        "path": local_data.display_data_path(existing) if existing else None,
+        "rows": rows,
+    }
+
+
+@app.post("/api/tmt/annotation/save")
+def save_tmt_annotation_file(payload: TmtAnnotationSavePayload) -> dict[str, str]:
+    """Write *annotation.txt directly in the experiment's LC-MS plex folder."""
+    if not payload.rows:
+        raise HTTPException(status_code=400, detail="Provide at least one TMT channel row.")
+    exp = sanitize_experiment_name(payload.experiment) or "Plex1"
+    content = serialize_tmt_annotation(payload.rows)
+    try:
+        plex_dir = local_data.plex_directory(payload.paths)
+        saved = local_data.write_plex_annotation(plex_dir, exp, content)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(
+            status_code=500, detail=f"Could not save annotation file. {exc}"
+        ) from exc
+    return {"path": local_data.display_data_path(saved), "content": content}
 
 
 @app.post("/api/equivalence/compare")

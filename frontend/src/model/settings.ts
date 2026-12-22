@@ -3,6 +3,7 @@ import type {
   ManifestRow,
   ModEntry,
   QuantLabelDef,
+  TmtChannelRow,
   TmtExperimentAnnotation,
 } from '../types.js'
 export type Params = Record<string, string>
@@ -106,6 +107,106 @@ export function annotations(
           : experiment + '_Sample_' + String(i + 1).padStart(2, '0')),
     })),
   }))
+}
+
+export function sanitizeTmtSample(sample: string, channel: string) {
+  const cleaned = sample
+    .trim()
+    .replace(/[^0-9A-Za-z_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+  return cleaned || 'Sample_' + channel.trim()
+}
+
+export function formatTmtAnnotation(rows: TmtChannelRow[]) {
+  return rows.length
+    ? rows.map((r) => `${r.channel.trim()} ${sanitizeTmtSample(r.sample, r.channel)}`).join('\n') + '\n'
+    : ''
+}
+
+export function numberTmtConditions(
+  rows: TmtChannelRow[],
+  refTag: string,
+  otherFiles: TmtExperimentAnnotation[] = [],
+): TmtChannelRow[] {
+  const counts: Record<string, number> = {}
+  for (const file of otherFiles) {
+    for (const row of file.rows) {
+      const m = /^(.+)_(\d+)$/.exec(row.sample.trim())
+      if (m) counts[m[1]] = Math.max(counts[m[1]] ?? 0, Number(m[2]))
+    }
+  }
+  const tag = refTag.trim()
+  return rows.map((row) => {
+    const clean = sanitizeTmtSample(row.sample, row.channel)
+    if (clean.toUpperCase() === 'NA' || (tag && clean.includes(tag))) return { ...row, sample: clean }
+    const base = clean.replace(/_\d+$/, '') || 'Sample'
+    counts[base] = (counts[base] ?? 0) + 1
+    return { ...row, sample: `${base}_${counts[base]}` }
+  })
+}
+
+export function validateTmtExperiment(
+  experiment: string,
+  draftRows: TmtChannelRow[],
+  params: Params,
+  allFiles: TmtExperimentAnnotation[],
+  manifestRows: ManifestRow[],
+): string[] {
+  const issues: string[] = []
+  const otherSamples = new Set<string>()
+  for (const file of allFiles) {
+    if (file.experiment === experiment) continue
+    for (const row of file.rows) {
+      const s = sanitizeTmtSample(row.sample, row.channel)
+      if (s.toUpperCase() !== 'NA') otherSamples.add(s)
+    }
+  }
+  const seen = new Set<string>()
+  const dups = new Set<string>()
+  for (const row of draftRows) {
+    if (!row.sample.trim())
+      issues.push(`Channel ${row.channel} is blank (use NA to ignore an unused channel).`)
+    const clean = sanitizeTmtSample(row.sample, row.channel)
+    if (clean.toUpperCase() === 'NA') continue
+    if (seen.has(clean) || otherSamples.has(clean)) dups.add(clean)
+    seen.add(clean)
+  }
+  if (dups.size)
+    issues.push(`Duplicate sample name(s) across experiments: ${[...dups].join(', ')}.`)
+  if (params['tmtintegrator.add_Ref'] === '-1') {
+    const refTag = (params['tmtintegrator.ref_tag'] ?? '').trim()
+    if (!refTag)
+      issues.push("Set 'Ref sample tag' (e.g. Bridge) or switch 'Define reference' to Virtual.")
+    else if (params['tmtintegrator.channel_num'] !== 'TMT-35') {
+      const refs = draftRows.filter((r) => {
+        const s = sanitizeTmtSample(r.sample, r.channel)
+        return s.toUpperCase() !== 'NA' && s.includes(refTag)
+      })
+      if (refs.length !== 1)
+        issues.push(
+          `Reference sample mode needs exactly 1 channel containing '${refTag}' in ${experiment} (found ${refs.length}).`,
+        )
+    }
+  }
+  const folderOf = (p: string) => p.replaceAll('\\', '/').replace(/\/[^/]*$/, '') || '/'
+  const expFolders = new Map<string, Set<string>>()
+  for (const row of manifestRows) {
+    const exp = row.experiment || 'Plex1'
+    if (!expFolders.has(exp)) expFolders.set(exp, new Set())
+    expFolders.get(exp)!.add(folderOf(row.path))
+  }
+  const mine = expFolders.get(experiment)
+  if (mine && mine.size > 1)
+    issues.push(`All LC-MS files for ${experiment} must be in a single folder.`)
+  if (mine?.size === 1) {
+    const [folder] = mine
+    for (const [exp, folders] of expFolders)
+      if (exp !== experiment && folders.has(folder))
+        issues.push(
+          `Experiments '${experiment}' and '${exp}' share folder '${folder}' (FragPipe allows only one *annotation.txt per folder).`,
+        )
+  }
+  return issues
 }
 
 export function serializeMods(mods: ModEntry[]) {

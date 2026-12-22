@@ -824,6 +824,60 @@ dialog::backdrop {
 #annotation-settings {
   width: 880px;
 }
+.tmt-backdrop {
+  position: fixed;
+  inset: 0;
+  background: #11182742;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 30;
+  padding: 12px;
+}
+.tmt-dialog[open] {
+  position: static;
+  margin: 0;
+  width: min(860px, 100%);
+}
+.tmt-editor-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(220px, 1fr);
+  gap: 12px;
+  min-height: 0;
+}
+.tmt-table-wrap {
+  max-height: 46dvh;
+  overflow: auto;
+  border: 1px solid var(--rule);
+}
+.tmt-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.tmt-table-wrap th,
+.tmt-table-wrap td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+}
+.tmt-table-wrap td input {
+  width: 100%;
+}
+.tmt-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+}
+.tmt-preview {
+  flex: 1;
+  max-height: 46dvh;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  background: var(--soft);
+  padding: 8px;
+  font-size: 12px;
+}
 #paths {
   width: 540px;
 }

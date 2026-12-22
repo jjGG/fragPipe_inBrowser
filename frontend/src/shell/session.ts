@@ -5,6 +5,7 @@ import type {
   ModEntry,
   PreparedFastaInfo,
   RuntimeConfig,
+  TmtChannelRow,
   UiSchemaResponse,
   UniprotOrganismPreset,
   WorkflowDetailResponse,
@@ -16,6 +17,7 @@ import {
   decodeMods,
   modsKeys,
   quant,
+  sanitizeTmtSample,
   serializeMods,
   type Params,
 } from '../model/settings.js'
@@ -65,6 +67,15 @@ export class Session {
   prepare = { addDecoys: true, addContaminants: true, contaminantSet: 'crap118', addIrt: false }
   uniprot = { uniprotId: 'UP000005640', reviewedOnly: true, includeIsoforms: false }
   stats?: FastaInspectStats
+  savedAnnotations: Params = {}
+  tmtDialog?: {
+    experiment: string
+    rows: TmtChannelRow[]
+    folder?: string
+    existingPath?: string | null
+    saving?: boolean
+    error?: string
+  }
   private version = 0
   private previewVersion = 0
   private timer?: number
@@ -189,6 +200,8 @@ export class Session {
     this.filter = ''
     this.raw = false
     this.samples = {}
+    this.savedAnnotations = {}
+    this.tmtDialog = undefined
     this.stats = undefined
     this.notice = ''
     this.error = ''
@@ -259,6 +272,73 @@ export class Session {
   async saveAnnotation(experiment: string) {
     const plan = await api.previewExecution(this.payload())
     saveFile(experiment + '_annotation.txt', plan.tmt_annotations[experiment + '/annotation.txt'])
+  }
+  experimentPaths(experiment: string) {
+    return this.rows.filter((r) => (r.experiment || 'Plex1') === experiment).map((r) => r.path)
+  }
+  async openTmtEditor(experiment: string) {
+    const current = this.annotationFiles.find((f) => f.experiment === experiment)?.rows ?? []
+    const hasCustom = current.some(
+      (r) => this.samples[[this.selectedKit, experiment, r.channel].join('/')] !== undefined,
+    )
+    const dialog: NonNullable<Session['tmtDialog']> = {
+      experiment,
+      rows: current.map((r) => ({ ...r })),
+    }
+    this.tmtDialog = dialog
+    this.draw()
+    const paths = this.experimentPaths(experiment)
+    if (!paths.length) return
+    try {
+      const info = await api.inspectTmtAnnotation(experiment, paths)
+      if (this.tmtDialog !== dialog) return
+      dialog.folder = info.folder
+      dialog.existingPath = info.path
+      if (info.path) this.savedAnnotations[experiment] = info.path
+      if (!hasCustom && info.rows.length === dialog.rows.length) {
+        const byChannel = new Map(info.rows.map((r) => [r.channel, r.sample]))
+        if (dialog.rows.every((r) => byChannel.has(r.channel)))
+          dialog.rows = dialog.rows.map((r) => ({ channel: r.channel, sample: byChannel.get(r.channel)! }))
+      }
+    } catch (reason) {
+      if (this.tmtDialog === dialog)
+        dialog.error = reason instanceof Error ? reason.message : String(reason)
+    }
+    this.draw()
+  }
+  applyTmtDraft(rows?: TmtChannelRow[]) {
+    const dialog = this.tmtDialog
+    if (!dialog) return
+    for (const row of rows ?? dialog.rows)
+      this.samples[[this.selectedKit, dialog.experiment, row.channel].join('/')] = sanitizeTmtSample(
+        row.sample,
+        row.channel,
+      )
+    this.tmtDialog = undefined
+    this.invalidate()
+  }
+  async saveTmtToPlex() {
+    const dialog = this.tmtDialog
+    if (!dialog || dialog.saving) return
+    const paths = this.experimentPaths(dialog.experiment)
+    const sanitized = dialog.rows.map((r) => ({
+      channel: r.channel,
+      sample: sanitizeTmtSample(r.sample, r.channel),
+    }))
+    dialog.saving = true
+    dialog.error = ''
+    this.draw()
+    try {
+      const { path } = await api.saveTmtAnnotation(dialog.experiment, paths, sanitized)
+      this.savedAnnotations[dialog.experiment] = path
+      this.applyTmtDraft(sanitized)
+      this.notice = `Saved annotation to ${path}`
+    } catch (reason) {
+      dialog.error = reason instanceof Error ? reason.message : String(reason)
+    } finally {
+      dialog.saving = false
+      this.draw()
+    }
   }
   async inspect() {
     const path = this.db,
